@@ -68,7 +68,15 @@ try {
    await press("z");continue;
   }
   if(state.phase==="battle"){
-   if(!battle){await shot("studio4-ferryman-battle");battle=true;}
+   if(!battle){
+    await shot("studio4-ferryman-battle");
+    const readEnemy=()=>page.locator("#c").evaluate(canvas=>
+      [...canvas.getContext("2d").getImageData(137,42,48,48).data].join(","));
+    const still=await readEnemy();
+    await page.waitForFunction(first=>[...document.querySelector("#c").getContext("2d")
+      .getImageData(137,42,48,48).data].join(",")!==first,still,{timeout:2500});
+    battle=true;
+   }
    const key=await page.evaluate(()=>window.__campaignBattleKey());
    assert.ok(key);await press(key);continue;
   }

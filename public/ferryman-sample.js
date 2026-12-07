@@ -1,10 +1,11 @@
 import {dotCanvas,encodeDot} from "./sdot.js";
+import {setBlockedPixel} from "./pixel-tools.js";
 
 const W = 30, H = 20, T = 16;
 const palette = {
-  grass: ["#203a39", "#244540", "#28514a", "#35584a"],
-  water: ["#101e39", "#173451", "#20526c", "#527f94"],
-  path: ["#6b6753", "#7b765c", "#84765b", "#a58b61"]
+  grass: ["#233c36", "#304b39", "#395641", "#557449"],
+  water: ["#142443", "#203a63", "#286482", "#70aab2"],
+  path: ["#725943", "#9a7951", "#b09467", "#c4a16a"]
 };
 
 const hash = (x, y) => ((Math.imul(x + 13, 8053) ^ Math.imul(y + 25, 14221)) >>> 0);
@@ -96,21 +97,77 @@ const vegetation=[
 ];
 const propId=(name,mirror,shade)=>`ferry-${name}-${mirror}${shade}`;
 const landingLayout=[
-  [8,8,"ferry-cottage"],
+  [8,8,"ferry-cottage",[3,31,55,18]],
   [14,8,"ferry-dock"],[16,8,"ferry-boat"],
-  [12,8,"ferry-cargo"],[22,5,"ferry-shrine"],
+  [12,8,"ferry-cargo",[7,12,20,9]],[22,5,"ferry-shrine",[5,19,37,26]],
   [15,11,"ferry-bridge-west"],[18,11,"ferry-bridge-east"],
   [10,11,"ferry-worn-stones"],[24,7,"ferry-worn-stones"],
   [13,8,"ferry-lamp"],[13,11,"ferry-lamp"],[21,11,"ferry-lamp"],[23,6,"ferry-lamp"],[8,12,"ferry-lamp"],
-  ...vegetation.flatMap(([name,,,,points])=>points.map(([x,y,mirror,shade])=>[x,y,propId(name,mirror,shade)])),
+  ...vegetation.flatMap(([name,,w,h,points])=>points.map(([x,y,mirror,shade])=>{
+    const footprint=name==="grove"?[w/2-6,h-8,12,8]:
+      name==="cherry"?[w/2-5,h-7,10,7]:
+      name==="rocks"?[w/2-7,h-10,14,10]:null;
+    return [x,y,propId(name,mirror,shade),footprint];
+  })),
 ];
+
+function stampCollision(map,assets){
+  const result={map,pixelCollision:{}};
+  for(const [x,y,id,footprint] of landingLayout){
+    if(!footprint)continue;
+    const art=assets.find(asset=>asset.id===id).dot;
+    const [left,top,w,h]=footprint;
+    const groundY=(y+1)*T-art.height;
+    for(let dy=top;dy<top+h;dy++)for(let dx=left;dx<left+w;dx++)
+      setBlockedPixel(result,x*T+dx,groundY+dy,true);
+  }
+  return result.pixelCollision;
+}
+
+// Keep the sprite palette at native resolution. Opaque color clusters survive the LCD downsample.
+function clearFigure(id,name,asset,cols=1,rows=1){
+  return canvasAsset(id,name,asset.dot.width,asset.dot.height,ctx=>{
+    ctx.drawImage(dotCanvas(asset.dot),0,0);
+    const frame=ctx.getImageData(0,0,ctx.canvas.width,ctx.canvas.height);
+    const rgba=frame.data;
+    for(let i=0;i<rgba.length;i+=4){
+      if(rgba[i+3]<128){rgba[i+3]=0;continue;}
+      const r=rgba[i],g=rgba[i+1],b=rgba[i+2];
+      const luma=(r*2+g*3+b)/6;
+      const color=luma<51?0.86:luma>130?1.12:1.06;
+      rgba[i]=Math.round((luma+(r-luma)*1.27)*color);
+      rgba[i+1]=Math.round((luma+(g-luma)*1.27)*color);
+      rgba[i+2]=Math.round((luma+(b-luma)*1.27)*color);
+      rgba[i+3]=255;
+    }
+    ctx.putImageData(frame,0,0);
+  },{category:cols>1?"歩行":asset.category,cols,rows,indexed:true});
+}
+
+function spiritBattleArt(spirit){
+  const source=dotCanvas(spirit.dot),size=64;
+  return canvasAsset("ferry-spirit-battle","水鏡の影・戦闘",size*3,size,ctx=>{
+    for(let frame=0;frame<3;frame++){
+      ctx.save();ctx.beginPath();ctx.rect(frame*size,0,size,size);ctx.clip();
+      const rise=frame===1?-2:frame===2?1:0;
+      for(let y=0;y<size;y++){
+        const ripple=Math.round(Math.sin(y/8+frame*2)*(y>13?2:1));
+        ctx.drawImage(source,0,y,size,1,frame*size+ripple,y+rise,size,1);
+      }
+      // Keep the central mask still while the water around it bends.
+      ctx.drawImage(source,21,6,22,19,frame*size+21,6+rise,22,19);
+      ctx.restore();
+    }
+  },{category:"敵",cols:3,indexed:true});
+}
 
 function groundColor(x,y) {
   const n=hash(x,y), cellX=x>>4, cellY=y>>4;
   const kind=cell(cellX,cellY);
   const meadow=Math.sin(x*0.063+y*0.027)+Math.sin(y*0.11-x*0.019);
   let color=palette.grass[meadow<-.9?0:meadow>.85?2:1];
-  if(n%59<3)color=palette.grass[3];
+  const blade=hash(x>>1,y>>1)%59;
+  if(blade<3&&((x+y)&1)===0)color=palette.grass[3];
 
   const low=Math.max(0,Math.min(H-2,Math.floor((y-8)/T)));
   const t=Math.max(0,Math.min(1,(y-8)/T-low));
@@ -292,8 +349,9 @@ export async function ferrymanSample(project) {
     generatedAsset("ferry-dawn-art","後日談・朝の渡し場","./sample-ferryman-dawn.webp",256,192,"一枚絵")
   ]);
   const ground=groundPieces(forest);
+  const spirit=clearFigure(shadow.id,shadow.name,shadow);
   const assets=[
-    cover, shadow, pilotFace, keeperFace, guide, nagiFace, spiritFace, dawn,
+    cover, spirit, spiritBattleArt(spirit), pilotFace, keeperFace, clearFigure(guide.id,guide.name,guide), nagiFace, spiritFace, dawn,
     ...ground.map(piece=>piece.asset),
     cottage, shrine,
     ...[[0,"dock","桟橋"],[32,"boat","渡し舟"]].map(([left,id,name])=>
@@ -322,8 +380,8 @@ export async function ferrymanSample(project) {
       p(22,6,2,8,"#3c3534");p(8,3,16,1,"#a07d54");
       p(12,1,6,2,"#d4aa6a");
     },{category:"配置物",indexed:true}),
-    {...pilgrim,cols:4,rows:4},
-    {...keeper,cols:4,rows:4},
+    clearFigure(pilgrim.id,pilgrim.name,pilgrim,4,4),
+    clearFigure(keeper.id,keeper.name,keeper,4,4),
     canvasAsset("ferry-arena","水鏡の決闘",240,160,ctx=>{
       ctx.drawImage(dotCanvas(cover.dot),0,0);
       ctx.fillStyle="rgba(8,17,32,.57)";
@@ -337,19 +395,16 @@ export async function ferrymanSample(project) {
   ];
   const tiles=Array.from({length:W*H},(_,i)=>{
     const x=i%W,y=i/W|0,k=cell(x,y);
-    return k==="woods"||k==="water"||x>=8&&x<=11&&y>=6&&y<=8?2:1;
+    return k==="woods"||k==="water"?2:1;
   });
-  for(const [name,,,,points] of vegetation)if(["grove","cherry","rocks"].includes(name))
-    for(const [x,y] of points)tiles[y*W+x+1]=2;
-  for (const [x,y] of [[12,8],[22,4],[23,4],[24,4],[22,5],[23,5],[24,5]])
-    tiles[y*W+x]=2;
   const map={w:W,h:H,tiles};
+  const pixelCollision=stampCollision(map,assets);
   const event=(x,y,speaker,text,more={})=>({map:"main",x,y,speaker,text,enemy:-1,...more});
   project.name="月灯りの渡し守";
   project.map=map;
   project.events=[];
   project.world={...project.world,
-    maps:[{id:"main",name:"月影の渡し場",chapter:1,map,spriteWidth:16,spriteHeight:24,background:"",foreground:"",battle:"ferry-arena",portals:[],mobs:[],stamps:[...ground.map(piece=>piece.stamp),...landingLayout.map(([x,y,asset])=>({x,y,layer:"object",asset})),...bridgeParts.map(([name,,,x])=>({x,y:11,layer:"front",asset:"ferry-front-"+name}))]}],
+    maps:[{id:"main",name:"月影の渡し場",chapter:1,map,pixelCollision,spriteWidth:18,spriteHeight:26,background:"",foreground:"",battle:"ferry-arena",portals:[],mobs:[],stamps:[...ground.map(piece=>piece.stamp),...landingLayout.map(([x,y,asset])=>({x,y,layer:"object",asset})),...bridgeParts.map(([name,,,x])=>({x,y:11,layer:"front",asset:"ferry-front-"+name}))]}],
     title:"ferry-cover", ending:"ferry-dawn-art", battle:"ferry-arena",
     dialogueLines:2,
     titleSubtitle:"夜の川を渡る、小さな物語",
@@ -367,7 +422,7 @@ export async function ferrymanSample(project) {
   project.rpg={...project.rpg,assets,
     actors:[{name:"ツキ",hp:32,mp:8,atk:12,def:4,asset:"ferry-pilot",portrait:"ferry-pilot-face"},
       {name:"舟守",hp:25,mp:0,atk:7,def:3,asset:"ferry-keeper",portrait:"ferry-keeper-face"}],
-    enemies:[{name:"水鏡の影",hp:27,atk:7,def:2,xp:6,gold:4,pattern:["attack","strong","attack"],asset:"ferry-shadow"}],
+    enemies:[{name:"水鏡の影",hp:27,atk:7,def:2,xp:6,gold:4,pattern:["attack","strong","attack"],asset:"ferry-spirit-battle"}],
     skills:[{name:"月の火",kind:"damage",element:"none",mp:3,power:12,level:1}],
     items:[{name:"月露のしずく",heal:18,price:0}],
     formations:[],quests:[],jobs:[],startPartyCount:1,standardMenu:true,
