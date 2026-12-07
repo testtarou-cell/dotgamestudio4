@@ -120,14 +120,14 @@ def encode_adventure(project, asset_index, image_index, images, font_path):
         portrait = event.get("portrait") or speaker.get("portrait")
         portrait_ordinal = 255
         if portrait in asset_index:
-            portrait_ordinal = len(portraits) // 2048
-            portraits.extend(rgb565(artwork(portrait, (32, 32))))
+            portrait_ordinal = len(portraits) // 4608
+            portraits.extend(rgb565(artwork(portrait, (48, 48))))
         focus = next((c for c in event.get("commands", []) if c.get("type") == "camera"), None)
         focus_x, focus_y = (focus["x"], focus["y"]) if focus else (255, 255)
         if event.get("trigger") == "touch" and not event.get("flag"):
             raise ValueError("Native automatic events need a completion flag")
-        text_width = 182 if portrait_ordinal != 255 else 222
-        text_x = 48 if portrait_ordinal != 255 else 8
+        text_width = 165 if portrait_ordinal != 255 else 222
+        text_x = 62 if portrait_ordinal != 255 else 8
         lines = []
         for paragraph in text.splitlines():
             current = ""
@@ -164,7 +164,7 @@ def encode_adventure(project, asset_index, image_index, images, font_path):
     stats = [min(255, max(minimum, int(actor.get(key, default))))
              for key, default, minimum in (("atk", 1, 1), ("hp", 20, 1), ("def", 0, 0))]
     header = bytes([len(allowed), *stats])
-    header += struct.pack("<BBH", len(panels) // 1920, len(portraits) // 2048, roll.height)
+    header += struct.pack("<BBH", len(panels) // 1920, len(portraits) // 4608, roll.height)
     return header + title + ending + events + panels + portraits + roll.tobytes()
 
 
@@ -242,7 +242,7 @@ def build(source, font_path=None):
         adventure = encode_adventure(project, asset_index, aidx, imag, font_path)
         adventure += struct.pack("<I", len(adventure))
     payload = mask + b"".join(table) + blob + adventure + foreground + background
-    return HEADER.pack(b"S4N4" if adventure else b"S4N1", HEADER.size + len(payload), zlib.crc32(payload),
+    return HEADER.pack(b"S4N5" if adventure else b"S4N1", HEADER.size + len(payload), zlib.crc32(payload),
                        WIDTH, HEIGHT, sx*TILE+8, sy*TILE+14, actor_count, leader,
                        len(foreground)) + payload
 

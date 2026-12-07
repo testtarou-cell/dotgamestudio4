@@ -349,7 +349,7 @@ const expressionNames=['通常','喜び','怒り','悲しみ','驚き','困惑',
 function pageDialogue(value){
   const text=String(value||'');
   if(p.world.dialogueLines!==2){dialog=text.slice(0,32);dialogRest=text.slice(32);return;}
-  const lineWidth=dialogMode(activeConversation)==='normal'?168:210;
+  const lineWidth=dialogMode(activeConversation)==='normal'?151:210;
   g.save();g.font='10px sans-serif';
   let completed=[],line='',used=0;
   for(const ch of text){
@@ -405,9 +405,9 @@ $('ferryman').onclick=async()=>{
    ...titleNodes({x:66,y:104,w:108})];
   demo.screens.menu=standardMenuNodes();
   demo.screens.dialog=[{...node('panel',3,4,234,66),color:'#0c2339',border:'#d6ac68',skin:'gold'},
-   {...node('image',8,9,39,39),binding:'portrait'},
-   {...node('text',52,8,176,14,'{speaker}'),color:'#ffdb91',size:10},
-   {...node('text',52,23,176,43,'{dialog}'),color:'#f3efd6',size:10}];
+   {...node('image',7,9,53,53),binding:'portrait'},
+   {...node('text',66,8,162,14,'{speaker}'),color:'#ffdb91',size:10},
+   {...node('text',66,23,162,43,'{dialog}'),color:'#f3efd6',size:10}];
   demo.screens.ending=[{...node('panel',4,123,232,33),color:'#14243a',skin:'gold'},
    {...node('text',12,128,215,21,'次の灯りは、あなたの手に。'),color:'#ffe4a9',size:12}];
   captureRecovery('switch');checkpoint();p=demo;previewBattleMap='';playing=false;
