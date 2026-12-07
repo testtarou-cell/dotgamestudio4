@@ -8,11 +8,30 @@ const palette = {
 };
 
 const hash = (x, y) => ((Math.imul(x + 13, 8053) ^ Math.imul(y + 25, 14221)) >>> 0);
-const river = (x, y) => x >= 16 + Math.floor((y - 10) / 4) && x <= 19 + Math.floor((y - 10) / 4);
-const bridge = (x, y) => x >= 14 && x <= 22 && y >= 9 && y <= 10;
-const road = (x, y) => y >= 9 && y <= 10 || x === 11 && y >= 10 && y <= 14 || x === 23 && y >= 5 && y <= 10;
-const woods = (x,y) => x < 3 || x > 26 || y < 3 || y > 16;
-const cell = (x,y) => bridge(x,y) ? "bridge" : river(x,y) ? "water" : woods(x,y) ? "woods" : road(x,y) ? "path" : "grass";
+// The whole map is authored at 30 by 20 cells. Ground and props share tile anchors.
+const riverCenter = [20,20,19,19,18,18,17,17,17,18,18,19,19,20,21,21,20,19,18,18];
+const river = (x,y) => Math.abs(x-riverCenter[y])<=2;
+const bridge = (x,y) => x>=15&&x<=21&&y>=9&&y<=10;
+const woods = (x,y) => x<2||x>27||y<2||y>17||
+  (y<=6&&x<5+y%3)||(y>=14&&x<4+(y-14))||
+  (y<=4&&x>=24)||(y>=14&&x>=24+(17-y)%3);
+const routes = [
+  [[3,15],[6,14],[8,12],[10,10],[15,10]],
+  [[10,10],[10,9],[13,9],[15,10]],
+  [[21,10],[23,9],[24,8],[23,6]],
+  [[23,9],[25,11],[26,14]],
+];
+const pathDistance=(x,y)=>{
+  let distance=Infinity;
+  for(const route of routes)for(let i=1;i<route.length;i++){
+    const [ax,ay]=route[i-1].map(n=>n*T+8),[bx,by]=route[i].map(n=>n*T+8);
+    const dx=bx-ax,dy=by-ay;
+    const t=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy)));
+    distance=Math.min(distance,(x-ax-t*dx)**2+(y-ay-t*dy)**2);
+  }
+  return distance;
+};
+const cell = (x,y) => bridge(x,y) ? "bridge" : river(x,y) ? "water" : woods(x,y) ? "woods" : "grass";
 
 function indexedSprite(width,height,rgba) {
   const palette=new Uint8Array(512), pixels=new Uint8Array(width*height);
@@ -66,15 +85,17 @@ function tree(p,x,y,tone) {
 }
 
 // Stamps are authored independently from the collision and terrain layers.
+const trees=[
+  [6,7,1],[7,7,0],[4,12,1],[6,11,0],[7,15,1],[8,16,0],[12,14,1],
+  [14,6,0],[14,12,0],[25,6,1],[26,7,0],[25,12,1],[24,13,0],[22,14,1],[23,15,0],
+];
 const landingLayout=[
   [8,8,"ferry-cottage"],
-  [14,8,"ferry-landing"],
-  [12,8,"ferry-cargo"],
-  [22,5,"ferry-shrine"],
-  [13,8,"ferry-lamp"],
-  [21,11,"ferry-lamp"],
-  [23,6,"ferry-lamp"],
-  [11,12,"ferry-lamp"],
+  [14,8,"ferry-dock"],[16,8,"ferry-boat"],
+  [12,8,"ferry-cargo"],[22,5,"ferry-shrine"],
+  [15,10,"ferry-bridge"],[18,10,"ferry-bridge"],[21,10,"ferry-bridge-end"],
+  [13,8,"ferry-lamp"],[21,11,"ferry-lamp"],[23,6,"ferry-lamp"],[8,12,"ferry-lamp"],
+  ...trees.map(([x,y,tone])=>[x,y,tone?"ferry-tree-warm":"ferry-tree-cool"]),
 ];
 
 function groundColor(x,y) {
@@ -84,16 +105,12 @@ function groundColor(x,y) {
   let color=palette.grass[meadow<-.9?0:meadow>.85?2:1];
   if(n%59<3)color=palette.grass[3];
 
-  if(kind==="bridge"){
-    const joint=(x+(y>>3)*7)&15, stripe=y%16;
-    if(stripe===0||stripe===8||joint===0)return "#4b4a4b";
-    if(joint===1||stripe===1)return "#a8a092";
-    return n%29===0?"#65816a":"#827e74";
-  }
-
-  if(kind==="water"){
-    const u=x-((16+Math.floor((cellY-10)/4))*T);
-    const distance=Math.min(u,63-u);
+  const low=Math.max(0,Math.min(H-2,Math.floor((y-8)/T)));
+  const t=Math.max(0,Math.min(1,(y-8)/T-low));
+  const center=(riverCenter[low]*(1-t)+riverCenter[low+1]*t+.5)*T;
+  const u=x-center+40+Math.sin(y/9)*2;
+  if(u>=0&&u<80){
+    const distance=Math.min(u,79-u);
     const shore=2+((y>>1)%7<3?2:0);
     if(distance<shore)return distance<shore-1?"#526254":"#6d8070";
     color=palette.water[distance<9?2:distance<14?1:0];
@@ -102,15 +119,9 @@ function groundColor(x,y) {
     return n%229===0?"#9abfa1":color;
   }
 
-  if(kind==="path"){
-    const vertical=cellY<9||cellY>10;
-    const fromEdge=vertical?Math.min(x&15,15-(x&15)):Math.min(y-9*T,11*T-1-y);
-    const edge=1+((vertical?y:x)>>2)%4;
-    if(fromEdge>edge){
-      const pebble=(x+4*(y/5|0))%11;
-      color=palette.path[1];
-      if(n%25<4||pebble===1&&y%5===0)color=palette.path[n%2?0:2];
-    }else if(fromEdge===edge&&n%3===0)color="#59664e";
+  if(kind!=="woods"&&kind!=="bridge"){
+    const distance=pathDistance(x,y);
+    if(distance<=(12+n%4)**2)color=palette.path[n%17<3?0:n%13<3?2:1];
   }
   return color;
 }
@@ -137,18 +148,19 @@ function crate(p,x,y,size){
   p(x+1,y+3,size-2,1,"#a77a49");
 }
 
-function paintLanding(p){
-  for(let i=0;i<7;i++){
-    const x=151+hash(i,11)%19,y=141+hash(i,31)%6;
-    p(x,y,5,2,"#686354");p(x,y,4,1,"#a29573");
-  }
-  for(const [x,y] of [[197,138],[211,130],[223,125]]){
-    p(x,y+1,7,2,"#312f31");p(x+1,y,5,2,"#937c56");p(x+3,y+1,2,1,"#554a3d");
-  }
-  for(let i=0;i<5;i++){
-    const x=242+(hash(i,4)%20),y=134+i*2;
-    p(x,y,3+(i%3)*3,1,"#4b777b");
-  }
+function bridgeAsset(id,width){
+  return canvasAsset(id,"石橋",width,32,ctx=>{
+    const p=painter(ctx);
+    p(0,0,width,32,"#48474c");
+    for(let y=2;y<30;y+=7)for(let x=-(y%2)*5;x<width;x+=10){
+      p(x,y,9,6,["#77776c","#938978","#827e75"][hash(x,y)%3]);
+      p(x,y,8,1,"#afa491");
+    }
+    for(const y of [0,27]){
+      p(0,y,width,5,"#626761");
+      for(let x=0;x<width;x+=8)p(x,y,7,2,"#b4a893");
+    }
+  },{category:"配置物",indexed:true});
 }
 
 function bakeNightLight(ctx){
@@ -181,27 +193,16 @@ function mapPaint(ctx) {
   for(let y=0;y<H*T;y++)for(let x=0;x<W*T;x++)p(x,y,1,1,groundColor(x,y));
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){
     let kind=cell(x,y), X=x*T,Y=y*T,n=hash(x,y);
-    if(kind==="woods")tree(p,X,Y,n&1);
-    if(kind==="grass"&&n%3===0)grass(p,X+(n>>5)%5,Y+(((n>>10)%7)+5),n);
+    if(kind==="woods"&&n%7!==0)tree(p,X+(n%5)-2,Y+(n%3)-1,n&1);
+    if(kind==="grass"&&pathDistance(X+8,Y+8)>324&&n%3===0)grass(p,X+(n>>5)%5,Y+(((n>>10)%7)+5),n);
     if(kind==="grass"&&river(x+1,y)&&n%3!==0)bankStone(p,X+7,Y+8);
     if(kind==="grass"&&river(x-1,y)&&n%3!==0)bankStone(p,X,Y+3);
-    if(kind==="grass"&&n%5===0){
+    if(kind==="grass"&&pathDistance(X+8,Y+8)>324&&n%5===0){
       p(X+8,Y+7,1,5,"#6d9160");p(X+7,Y+6,3,2,["#d693a9","#a9c781","#e6be7d"][n%3]);
       p(X+11,Y+12,3,1,"#60a07c");p(X+2,Y+4,2,1,"#649271");
     }
     if(kind==="water"&&n%5===0){p(X+2,Y+8,9,1,"#56919a");p(X+6,Y+9,4,1,"#39778c");}
   }
-  p(8*T+3,8*T+7,61,5,"#193437");
-  // The grass is broken up with hand-placed copses and shoreline details.
-  for(const [x,y,tone] of [[6,7,1],[7,7,0],[7,12,1],[8,13,0],[12,13,1],
-    [14,6,0],[14,12,0],[24,7,1],[25,11,1],[24,12,0],[21,13,1],[23,14,0]]){
-    tree(p,x*T,y*T,tone);
-  }
-  for(let x=14*T;x<23*T;x+=16){
-    p(x,9*T-2,8,3,"#a7a398");p(x+1,9*T-3,6,2,"#c3b99f");
-    p(x,11*T-2,8,3,"#66696c");p(x,11*T-3,8,1,"#a8a091");
-  }
-  paintLanding(p);
   for(let i=0;i<20;i++){
     const x=hash(i,5)%199+133,y=hash(7,i)%85+50;
     if(cell(x>>4,y>>4)==="grass")p(x,y,1,1,i%4===0?"#ffdf95":"#a4bc7b");
@@ -230,13 +231,20 @@ export async function ferrymanSample(project) {
     generatedAsset("ferry-cottage","舟守の小屋","./sample-ferryman-cottage.png",62,50,"配置物",true),
     generatedAsset("ferry-pilot-face","ツキ・顔","./sample-ferryman-pilot-face.png",40,40,"顔",true),
     generatedAsset("ferry-keeper-face","舟守・顔","./sample-ferryman-keeper-face.png",40,40,"顔",true),
-    generatedAsset("ferry-landing","桟橋と渡し舟","./sample-ferryman-landing.png",64,40,"配置物",true),
+    loadImage("./sample-ferryman-landing.png"),
     generatedAsset("ferry-shrine","月の社","./sample-ferryman-shrine.png",48,48,"配置物",true)
   ]);
   const assets=[
     cover, shadow, pilotFace, keeperFace,
     canvasAsset("ferry-field","渡し場・夜",W*T,H*T,mapPaint),
-    cottage, landing, shrine,
+    cottage, shrine,
+    ...[[0,"dock","桟橋"],[32,"boat","渡し舟"]].map(([left,id,name])=>
+      canvasAsset("ferry-"+id,name,32,40,ctx=>ctx.drawImage(landing,left,0,32,40,0,0,32,40),
+        {category:"配置物",indexed:true})),
+    bridgeAsset("ferry-bridge",48),bridgeAsset("ferry-bridge-end",16),
+    ...[[0,"cool","河岸の木"],[1,"warm","森の木"]].map(([tone,id,name])=>
+      canvasAsset("ferry-tree-"+id,name,16,17,ctx=>tree(painter(ctx),0,0,tone),
+        {category:"配置物",indexed:true})),
     canvasAsset("ferry-lamp","道しるべの灯",16,16,ctx=>{
       const p=painter(ctx);
       p(3,14,9,2,"#234143");p(7,7,2,8,"#8a6653");
@@ -257,7 +265,7 @@ export async function ferrymanSample(project) {
     const x=i%W,y=i/W|0,k=cell(x,y);
     return k==="woods"||k==="water"||x>=8&&x<=11&&y>=6&&y<=8?2:1;
   });
-  for(const [x,y] of [[6,7],[7,7],[7,12],[8,13],[12,13],[14,6],[14,12],[24,7],[25,11],[24,12],[21,13],[23,14]])tiles[y*W+x]=2;
+  for(const [x,y] of trees)tiles[y*W+x]=2;
   for (const [x,y] of [[12,8],[22,4],[23,4],[24,4],[22,5],[23,5],[24,5]])
     tiles[y*W+x]=2;
   const map={w:W,h:H,tiles};
