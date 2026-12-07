@@ -1,4 +1,4 @@
-import {encodeDot} from "./sdot.js";
+import {dotCanvas,encodeDot} from "./sdot.js";
 
 const W = 30, H = 20, T = 16;
 const palette = {
@@ -318,6 +318,16 @@ export async function ferrymanSample(project) {
     },{category:"配置物",indexed:true}),
     {...pilgrim,cols:4,rows:4},
     {...keeper,cols:4,rows:4},
+    canvasAsset("ferry-arena","水鏡の決闘",240,160,ctx=>{
+      ctx.drawImage(dotCanvas(cover.dot),0,0);
+      ctx.fillStyle="rgba(8,17,32,.57)";
+      ctx.fillRect(0,0,240,160);
+      const light=ctx.createRadialGradient(161,65,6,161,65,68);
+      light.addColorStop(0,"rgba(59,100,122,.68)");
+      light.addColorStop(1,"rgba(16,33,62,0)");
+      ctx.fillStyle=light;
+      ctx.fillRect(0,0,240,160);
+    }),
   ];
   const tiles=Array.from({length:W*H},(_,i)=>{
     const x=i%W,y=i/W|0,k=cell(x,y);
@@ -333,8 +343,8 @@ export async function ferrymanSample(project) {
   project.map=map;
   project.events=[];
   project.world={...project.world,
-    maps:[{id:"main",name:"月影の渡し場",chapter:1,map,spriteWidth:16,spriteHeight:24,background:"",foreground:"",battle:"ferry-cover",portals:[],mobs:[],stamps:[...ground.map(piece=>piece.stamp),...landingLayout.map(([x,y,asset])=>({x,y,layer:"object",asset})),...bridgeParts.map(([name,,,x])=>({x,y:11,layer:"front",asset:"ferry-front-"+name}))]}],
-    title:"ferry-cover", ending:"ferry-cover", battle:"ferry-cover",
+    maps:[{id:"main",name:"月影の渡し場",chapter:1,map,spriteWidth:16,spriteHeight:24,background:"",foreground:"",battle:"ferry-arena",portals:[],mobs:[],stamps:[...ground.map(piece=>piece.stamp),...landingLayout.map(([x,y,asset])=>({x,y,layer:"object",asset})),...bridgeParts.map(([name,,,x])=>({x,y:11,layer:"front",asset:"ferry-front-"+name}))]}],
+    title:"ferry-cover", ending:"ferry-cover", battle:"ferry-arena",
     start:{x:11,y:10}, showGrid:false,showCollision:false,showMarkers:true,
     facingInteraction:true,fadeMs:150,combatAnimMs:200,uiSkin:"royal"};
   project.rpg={...project.rpg,assets,
