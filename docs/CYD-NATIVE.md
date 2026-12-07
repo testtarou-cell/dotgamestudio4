@@ -10,10 +10,10 @@ Studio 4の編集とブラウザ試遊はそのまま使い、ESP32-2432S028Rに
 
    ```powershell
    py -m pip install Pillow
-   py scripts/build-cyd-native.py ferryman.dotgp FERRY14.CYD --adventure
+   py scripts/build-cyd-native.py ferryman.dotgp FERRY15.CYD --adventure
    ```
 
-4. FERRY14.CYD を、対応ランチャーが入った実機のSDの /cyd_snes に置く。起動時の「MOON FERRY CYD」が対象。「MOON FERRY STUDIO 4」は旧dotGPプレビュー。
+4. FERRY15.CYD を、対応ランチャーが入った実機のSDの /cyd_snes に置く。起動時の「MOON FERRY CYD」が対象。「MOON FERRY STUDIO 4」は旧dotGPプレビュー。
 
 `--adventure` は対応ランチャー向けのS4N6形式を出力する。日本語画像の生成にはWindowsのメイリオを使う。別環境では `--font` で日本語フォントを指定する。Studio 4の従来の単体dotGPプレビューに書き込む形式とは異なる。ランチャーを維持するため、既存のSNESゲームや保存データのファイルを置き換えない。
 
@@ -56,3 +56,5 @@ S4N1の書き出しは1マップ、動かない背景、初期人物と歩行、
 
 - 草地・石畳・川・板張りは、画像生成した原画をそれぞれ64×64に整え、反対側の端の色を合わせてから16×16に分ける。Studio 4では16×16の部品を配置し、石畳の接続と川岸の向きは周囲のマスから決める。
 - 家具は先に占有マスと向きを決める。寝台は正面向きの16×32を描いてから16×16の枕元・足元に分け、両マスを通行不可にする。
+
+- 建築用の瓦・漆喰・羽目板・石積みも画像生成した素材から32×32に整え、ベースの16×16を棟・軒・端・梁・側壁の部品に仕上げる。戸棚は32×16を左右に分け、布棚・樽・座布団は1マスで配置する。

@@ -16,7 +16,7 @@ const bridge=(x,y)=>x>=15&&x<=21&&y>=9&&y<=10;
 const seed=(x,y)=>(Math.imul(x+21,1597)^Math.imul(y+31,2837))>>>0;
 const woods=(x,y)=>x<2||x>=28||y<2||y>=18;
 
-export function ferrymanTown(makeAsset,paint,atlas){
+export function ferrymanTown(makeAsset,paint,atlas,architecture){
   const assets=new Map(),stamps=[],tiles=Array(W*H).fill(1);
   const layers=[
     {role:"ground",id:"sl-paving",name:"草地・街路・川"},
@@ -84,30 +84,67 @@ export function ferrymanTown(makeAsset,paint,atlas){
       if(diamond===0)p(x,y,1,1,"#d29a6e");
     }
   }
-  function wall(p,ctx,kind){
-    if(kind==="side"||kind==="screen"){
-      ctx.save();ctx.translate(16,0);ctx.rotate(Math.PI/2);
-      material(ctx,1,1,2,0);
-      ctx.restore();
-      p(0,0,16,16,kind==="side"?"rgba(31,33,41,.55)":"rgba(113,79,44,.22)");
-      p(0,0,2,16,"#3a302c");p(2,0,1,16,"#9a7657");
-      p(13,0,1,16,"#927455");p(14,0,2,16,"#392c2e");
-      if(kind==="screen"){p(5,2,6,12,"rgba(205,165,100,.23)");p(7,2,1,12,"#533827");}
+  const masonry=(ctx,col,row,u=0,v=0)=>ctx.drawImage(architecture,col*32+u*16,row*32+v*16,16,16,0,0,16,16);
+  function beam(p,x,y,w,h){
+    p(x,y,w,h,"#392623");p(x,y,w,1,"#d09962");
+    p(x,y+1,w,1,"#976443");p(x,y+h-1,w,1,"#291f23");
+  }
+  function post(p,x,y,h){
+    p(x,y,4,h,"#3b2525");p(x+1,y,1,h,"#b48355");p(x+2,y,1,h,"#815539");
+    p(x,y+h-3,4,3,"#584649");p(x+1,y+h-3,2,1,"#a09383");
+  }
+  function wall(p,ctx,kind,band){
+    if(kind==="west"||kind==="east"){
+      masonry(ctx,0,1,Number(kind==="east"),band);
+      p(0,0,16,16,"rgba(24,22,26,.32)");
+      const inner=kind==="east"?0:12;
+      const outer=kind==="east"?12:0;
+      p(inner,0,4,16,"#452e2c");p(inner+2,0,1,16,"#a47350");
+      p(outer,0,4,16,"#524345");p(outer+1,0,1,16,"#80766a");
       return;
     }
-    material(ctx,1,0,1,2);
-    p(0,0,16,16,"rgba(112,95,71,.27)");
-    p(0,0,16,2,"#48302b");p(0,2,16,1,"#ad7a52");p(0,3,16,1,"#78523b");
-    p(0,14,16,2,"#4b3735");p(0,13,16,1,"#937250");
-    if(kind==="post"){p(5,0,6,16,"#62402f");p(6,1,1,14,"#b28c67");p(9,2,1,12,"#382625");}
-  }
-  function roof(p,kind){
-    p(0,0,16,16,"#3e4361");
-    for(let y=0;y<16;y+=4)for(let x=0;x<16;x+=4){
-      p(x,y,3,3,(x+y)%3?"#646988":"#727693");p(x,y+3,4,1,"#292d48");
+    if(kind==="front"||kind==="sill"||kind==="front-west"||kind==="front-east"){
+      if(kind==="sill"){
+        beam(p,0,11,16,4);p(3,9,10,2,"#9d7550");
+      }else{
+        p(0,8,16,4,"#69493e");p(0,8,16,1,"#a98164");
+        beam(p,0,11,16,5);
+        if(kind==="front-west")post(p,1,4,12);
+        if(kind==="front-east")post(p,11,4,12);
+      }
+      return;
     }
-    if(kind==="edge"){p(0,0,16,2,"#b08b57");p(0,2,16,2,"#563d36");}
-    if(kind==="eave"){p(0,12,16,4,"#583d37");p(0,12,16,1,"#a77954");}
+    if(kind==="screen"||kind==="screen-foot"){
+      masonry(ctx,0,1,1,band);
+      for(const x of [3,9]){p(x,2,4,10,"#b0946c");p(x+1,3,2,8,"#c6aa7c");}
+      p(0,0,2,16,"#4a2c24");p(14,0,2,16,"#4a2c24");
+      if(kind==="screen-foot"){beam(p,0,11,16,5);post(p,1,8,8);post(p,11,8,8);}
+      return;
+    }
+    masonry(ctx,1,1,band,0);
+    const renderPanel=kind!=="back-west"&&kind!=="back-east";
+    if(renderPanel){
+      ctx.save();ctx.beginPath();ctx.rect(0,4,16,8);ctx.clip();
+      masonry(ctx,1,0,band,0);ctx.restore();
+      p(0,4,16,1,"#ac9477");
+    }
+    beam(p,0,0,16,4);beam(p,0,11,16,3);
+    if(kind==="back-west"||kind==="column")post(p,0,2,14);
+    if(kind==="back-east")post(p,12,2,14);
+  }
+  function roof(p,ctx,part,side,band){
+    masonry(ctx,0,0,band,Number(part==="eave"));
+    if(part==="ridge"){
+      beam(p,0,0,16,4);p(0,4,16,2,"#455273");p(0,4,16,1,"#95a3ad");
+    }
+    if(part==="eave"){
+      p(0,11,16,2,"#a0a0a1");beam(p,0,13,16,3);
+    }
+    if(side!=="span"){
+      const edge=side==="left"?0:13;
+      p(edge,0,3,16,"#2b2c40");p(edge+1,0,1,16,"#8a8290");
+      if(part==="ridge"){p(edge,0,3,2,"#b18b65");}
+    }
   }
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){
     const u=x%4,v=y%4,variant=u+"-"+v;
@@ -132,28 +169,37 @@ export function ferrymanTown(makeAsset,paint,atlas){
     }
     if(!house(x,y))continue;
     const door=x===frontDoor[0]&&y===frontDoor[1];
-    if(door){
-      stamp("town-threshold","戸口の敷居",x,y,"object","sl-buildings",p=>{
-        p(0,0,2,16,"#583b32");p(14,0,2,16,"#583b32");
-        p(2,12,12,2,"#bd935d");p(2,14,12,2,"#704c3a");
-      });
-    }else if(y===3||y===8||x===4||x===11||x===7&&y<=5){
-      const kind=x===7?"screen":x===4||x===11?"side":x===5||x===10?"post":"panel";
-      stamp("town-wall-"+kind,"小屋の壁・"+kind,x,y,"object","sl-buildings",(p,ctx)=>wall(p,ctx,kind),true);
+    let kind;
+    if(door)kind="sill";
+    else if(y===3)kind=x===4?"back-west":x===11?"back-east":x===7?"column":"panel";
+    else if(y===8)kind=x===4?"front-west":x===11?"front-east":"front";
+    else if(x===4||x===11)kind=x===4?"west":"east";
+    else if(x===7&&y<=5)kind=y===5?"screen-foot":"screen";
+    if(kind){
+      const band=(x+y)%2;
+      stamp("town-wall-"+kind+"-"+band,"舟守の家・"+kind,x,y,"object","sl-buildings",
+        (p,ctx)=>wall(p,ctx,kind,band),!door);
     }
   }
-  for(const origin of [[25,11],[3,15]])for(let j=0;j<3;j++)for(let i=0;i<3;i++){
-    const [x,y]=[origin[0]+i,origin[1]+j];
+  for(const [left,top] of [[24,12],[3,15]])for(let j=0;j<3;j++)for(let i=0;i<4;i++){
+    const x=left+i,y=top+j;
+    const side=i===0?"left":i===3?"right":"span";
     if(j<2){
-      const kind=j===0?"edge":"eave";
-      stamp("town-roof-"+kind,"板屋根・"+kind,x,y,"object","sl-buildings",p=>roof(p,kind),true);
+      const part=j===0?"ridge":"eave",band=i%2;
+      stamp("town-roof-"+part+"-"+side+"-"+band,"瓦屋根・"+part+"・"+side,x,y,"object","sl-buildings",
+        (p,ctx)=>roof(p,ctx,part,side,band),true);
     }else{
-      const kind=i===1?"door":"panel";
-      stamp("town-shop-"+kind,"店の正面・"+kind,x,y,"object","sl-buildings",(p,ctx)=>{
-        wall(p,ctx,"panel");
-        if(kind==="door"){
-          p(4,2,8,13,"#443330");p(5,3,6,11,"#b27a48");p(9,8,2,2,"#edd09b");
-        }else{p(4,4,8,7,"#432b2c");p(5,5,6,5,"#e3a85f");p(7,5,1,5,"#714433");}
+      const facade=i===1?"door":i===2?"window":side;
+      stamp("town-shop-"+facade,"工房の正面・"+facade,x,y,"object","sl-buildings",(p,ctx)=>{
+        wall(p,ctx,side==="left"?"back-west":side==="right"?"back-east":"panel",i%2);
+        if(facade==="door"){
+          p(2,2,12,14,"#352527");p(4,3,8,12,"#925b3d");
+          p(5,3,1,11,"#cc9254");p(8,5,1,9,"#5d3a2a");
+          p(10,9,1,1,"#f0c681");p(3,15,10,1,"#a28b73");
+        }else if(facade==="window"){
+          p(2,3,12,9,"#4a3127");p(4,4,8,6,"#d99856");
+          p(5,5,6,4,"#efc780");p(7,4,1,6,"#855433");
+        }
       },true);
     }
   }
