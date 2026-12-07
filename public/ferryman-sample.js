@@ -1,9 +1,9 @@
-import {decodeDot,encodeDot} from "./sdot.js";
+import {encodeDot} from "./sdot.js";
 
 const W = 30, H = 20, T = 16;
 const palette = {
   grass: ["#203a39", "#244540", "#28514a", "#35584a"],
-  water: ["#17324b", "#193c55", "#20506a", "#3b7583"],
+  water: ["#101e39", "#173451", "#20526c", "#527f94"],
   path: ["#6b6753", "#7b765c", "#84765b", "#a58b61"]
 };
 
@@ -95,6 +95,7 @@ const landingLayout=[
   [14,8,"ferry-dock"],[16,8,"ferry-boat"],
   [12,8,"ferry-cargo"],[22,5,"ferry-shrine"],
   [15,11,"ferry-bridge-west"],[18,11,"ferry-bridge-east"],
+  [10,11,"ferry-worn-stones"],[24,7,"ferry-worn-stones"],
   [13,8,"ferry-lamp"],[13,11,"ferry-lamp"],[21,11,"ferry-lamp"],[23,6,"ferry-lamp"],[8,12,"ferry-lamp"],
   ...vegetation.flatMap(([name,,,,points])=>points.map(([x,y,mirror,shade])=>[x,y,propId(name,mirror,shade)])),
 ];
@@ -112,17 +113,30 @@ function groundColor(x,y) {
   const u=x-center+40+Math.sin(y/9)*2;
   if(u>=0&&u<80){
     const distance=Math.min(u,79-u);
-    const shore=2+((y>>1)%7<3?2:0);
-    if(distance<shore)return distance<shore-1?"#526254":"#6d8070";
-    color=palette.water[distance<9?2:distance<14?1:0];
-    const wave=(x+((y>>3)*19))%41;
-    if((y%9===0||y%9===1)&&wave<14)color=palette.water[wave<5?3:2];
-    return n%229===0?"#9abfa1":color;
+    const shore=3+Math.floor(Math.sin(y*.23)+Math.sin(y*.71));
+    if(distance<shore){
+      const seam=(y+(u<40?0:5))%13;
+      return distance<1?"#758875":seam<2?"#303d46":seam<6?"#627063":"#485459";
+    }
+    const swell=Math.sin(y*.23+u*.053)+Math.sin(y*.47-u*.088);
+    color=palette.water[distance<9?2:swell>.35?1:0];
+    const stripe=Math.floor(y/2);
+    const wave=hash(x>>2,stripe)%21;
+    const reflection=16+4*Math.sin(y*.106)+3*Math.cos(y*.037);
+    const moon=Math.abs(u-40+5*Math.sin(y*.084));
+    if(moon<reflection&&wave<6&&((stripe*7)%11)<6)
+      return moon<7&&wave<3?"#b2c8c2":moon<12?"#759398":"#426d84";
+    if((y%7===0||y%13===0)&&wave<5)return palette.water[wave<2?3:2];
+    return color;
   }
 
   if(kind!=="woods"&&kind!=="bridge"){
     const distance=pathDistance(x,y);
-    if(distance<=(12+n%4)**2)color=palette.path[n%17<3?0:n%13<3?2:1];
+    if(distance<=(10+n%4)**2){
+      const grains=hash(x>>1,y)%27;
+      const curve=Math.sin(x*.12+y*.09)+Math.sin(y*.21-x*.042);
+      color=grains<2?"#675743":grains>23?"#a2916e":palette.path[curve>.7?2:1];
+    } else if(distance<225&&n%13<4)color="#62634b";
   }
   return color;
 }
@@ -255,9 +269,9 @@ async function generatedAsset(id,name,file,w,h,category,indexed=false) {
 }
 
 export async function ferrymanSample(project) {
-  const [cover, shadow, pilgrim, keeper, cottage, pilotFace, keeperFace, landing, shrine, stoneBridge, forest] = await Promise.all([
+  const [cover, shadow, pilgrim, keeper, cottage, pilotFace, keeperFace, landing, shrine, stoneBridge, forest, guide, nagiFace, spiritFace] = await Promise.all([
     generatedAsset("ferry-cover","月灯りの渡し守・表紙","./sample-ferryman.webp",240,160,"一枚絵"),
-    generatedAsset("ferry-shadow","水鏡の影","./sample-ferryman-shadow.webp",48,48,"敵"),
+    generatedAsset("ferry-shadow","水鏡の影","./sample-ferryman-river-spirit.png",64,64,"敵",true),
     generatedAsset("ferry-pilot","ツキ・歩行","./sample-ferryman-walk.png",96,128,"歩行",true),
     generatedAsset("ferry-keeper","舟守・歩行","./sample-ferryman-keeper.png",96,128,"歩行",true),
     generatedAsset("ferry-cottage","舟守の小屋","./sample-ferryman-cottage.png",62,50,"配置物",true),
@@ -266,24 +280,14 @@ export async function ferrymanSample(project) {
     loadImage("./sample-ferryman-landing.png"),
     generatedAsset("ferry-shrine","月の社","./sample-ferryman-shrine.png",48,48,"配置物",true),
     loadImage("./sample-ferryman-stonebridge.png"),
-    loadImage("./sample-ferryman-grove.png")
+    loadImage("./sample-ferryman-grove.png"),
+    generatedAsset("ferry-guide","水先案内のナギ","./sample-ferryman-nagi.png",16,24,"人物",true),
+    generatedAsset("ferry-nagi-face","ナギ・顔","./sample-ferryman-nagi-face.png",40,40,"顔",true),
+    generatedAsset("ferry-spirit-face","水鏡の影・顔","./sample-ferryman-spirit-face.png",40,40,"顔",true)
   ]);
   const ground=groundPieces(forest);
-  const guide=canvasAsset("ferry-guide","水先案内のナギ",96,128,ctx=>{
-    const pixels=ctx.createImageData(96,128);
-    pixels.data.set(decodeDot(pilgrim.dot));
-    for(let i=0;i<pixels.data.length;i+=4){
-      const [r,g,b]=pixels.data.subarray(i,i+3);
-      if(r>g*1.3&&b>g*.7&&b<r*.95){
-        pixels.data[i]=Math.round(r*.62);
-        pixels.data[i+1]=Math.round(g*.84+r*.22);
-        pixels.data[i+2]=Math.round(b*.83+r*.15);
-      }
-    }
-    ctx.putImageData(pixels,0,0);
-  },{category:"歩行",cols:4,rows:4,indexed:true});
   const assets=[
-    cover, shadow, pilotFace, keeperFace, guide,
+    cover, shadow, pilotFace, keeperFace, guide, nagiFace, spiritFace,
     ...ground.map(piece=>piece.asset),
     cottage, shrine,
     ...[[0,"dock","桟橋"],[32,"boat","渡し舟"]].map(([left,id,name])=>
@@ -291,6 +295,14 @@ export async function ferrymanSample(project) {
         {category:"配置物",indexed:true})),
     ...bridgeAssets(stoneBridge),
     ...await vegetationAssets(),
+    canvasAsset("ferry-worn-stones","踏み石",32,16,ctx=>{
+      const p=painter(ctx);
+      for(const [x,y,w] of [[1,7,8],[12,9,7],[22,5,8]]){
+        p(x+1,y+4,w,2,"#393d3c");p(x,y+1,w,4,"#727669");
+        p(x+2,y,w-3,2,"#a4a08a");
+        p(x+3,y+2,2,1,"#b8af96");
+      }
+    },{category:"配置物",indexed:true}),
     canvasAsset("ferry-lamp","道しるべの灯",16,16,ctx=>{
       const p=painter(ctx);
       p(3,14,9,2,"#234143");p(7,7,2,8,"#8a6653");
@@ -339,12 +351,14 @@ export async function ferrymanSample(project) {
       event(8,14,"水先案内のナギ",`川音を聞いてみて。
 橋の下だけ、音がしないの。
 石灯籠の火をかざすと、
-川が隠した姿が見えるよ。`,{asset:"ferry-guide",solid:true,dialogMode:"text"}),
+川が隠した姿が見えるよ。`,{asset:"ferry-guide",solid:true,portrait:"ferry-nagi-face"}),
       event(13,9,"古い道標","東へ行けば月の社。 西の小屋は舟守の家。",{dialogMode:"text"}),
       event(13,11,"石灯籠",`石の奥に青い火がともる。
 橋の向こうから声がした。
 『その灯りを持って来い』`,{requires:"ferry_departed",flag:"ferry_signal",dialogMode:"text"}),
-      event(22,9,"水鏡の影","……帰る岸など、もうない。",{enemy:0,flag:"ferry_shadow",requires:"ferry_signal",asset:"ferry-shadow",solid:true,displayWidth:32,displayHeight:48}),
+      event(22,9,"水鏡の影","……帰る岸など、もうない。",{enemy:0,flag:"ferry_shadow",requires:"ferry_signal",asset:"ferry-shadow",portrait:"ferry-spirit-face",solid:true,displayWidth:32,displayHeight:48}),
+      event(24,11,"水面の声","……見送ることを怖れていた。灯りを、社へ。",{requires:"ferry_shadow",dialogMode:"text"}),
+      event(7,13,"古い供え石","すり減った文字が読める。『舟が帰るまで、火を絶やすな』",{dialogMode:"text"}),
       event(25,9,"対岸の札","段差の先に月の社。 灯を供えて渡し舟を迎えよ。",{dialogMode:"text"}),
       event(23,6,"月の社",`月の火が社に戻った。
 橋の下に波の音が帰ってくる。

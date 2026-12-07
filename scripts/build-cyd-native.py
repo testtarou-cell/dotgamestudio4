@@ -37,7 +37,7 @@ def encode_adventure(project, asset_index, image_index, images, font_path):
     world, rpg = project["world"], project["rpg"]
     game_map = world["maps"][0]["id"]
     font = ImageFont.truetype(str(font_path), 14)
-    large = ImageFont.truetype(str(font_path), 22)
+    large = ImageFont.truetype(str(font_path), 21)
 
     def draw_label(draw, text, x, y, face, color):
         draw.text((x, y), text, font=face, fill=color, stroke_width=0)
@@ -52,11 +52,27 @@ def encode_adventure(project, asset_index, image_index, images, font_path):
         art.putdata(colors)
         art = art.resize((width, height), Image.Resampling.NEAREST)
         cover.paste(art, mask=art.getchannel("A"))
+    shaded = Image.new("RGBA", cover.size)
+    shade = ImageDraw.Draw(shaded)
+    for y in range(height):
+        opacity = max(0, 160 - y * 4, 155 - (height - y) * 6)
+        shade.line((0, y, width, y), fill=(9, 16, 30, opacity))
+    cover.paste(shaded, mask=shaded.getchannel("A"))
     draw = ImageDraw.Draw(cover)
-    draw.rectangle((10, 14, 246, 51), fill="#101e2c", outline="#bca777")
-    draw_label(draw, project["name"][:10], 19, 19, large, "#fff2b8")
-    draw.rectangle((25, 147, 230, 178), fill="#101e2c", outline="#bca777")
-    draw_label(draw, "A / START  はじめる", 62, 153, font, "#fff2b8")
+    title_text = project["name"] or "RPG"
+    fitted = large
+    for size in range(21, 11, -1):
+        fitted = ImageFont.truetype(str(font_path), size)
+        if draw.textlength(title_text, font=fitted) <= 238:
+            break
+    while draw.textlength(title_text, font=fitted) > 238:
+        title_text = title_text[:-1]
+    left = round((width - draw.textlength(title_text, font=fitted)) / 2)
+    draw.text((left, 19), title_text, font=fitted, fill="#fff2d0",
+              stroke_width=1, stroke_fill="#14202b")
+    draw.line((44, 49, 211, 49), fill="#bca777")
+    draw.rounded_rectangle((51, 151, 205, 179), radius=7, fill="#142133", outline="#c6a978")
+    draw_label(draw, "A / START  はじめる", 59, 154, font, "#fff2b8")
     title = b"".join(struct.pack("<H", (r >> 3) << 11 | (g >> 2) << 5 | (b >> 3))
                      for r, g, b in cover.getdata())
 
@@ -73,16 +89,26 @@ def encode_adventure(project, asset_index, image_index, images, font_path):
     panels = bytearray()
     for event in allowed:
         text = event["text"]
-        lines = [line[i:i + 16] for line in text.splitlines() for i in range(0, len(line), 16)]
+        lines = []
+        for paragraph in text.splitlines():
+            current = ""
+            for character in paragraph:
+                if current and font.getlength(current + character) > 222:
+                    lines.append(current)
+                    current = ""
+                current += character
+            lines.append(current)
         if not lines:
             lines = [""]
         pages = [lines[i:i + 3] for i in range(0, len(lines), 3)]
         if len(panels) // 1920 + len(pages) > 96:
             raise ValueError("Native adventure supports up to 96 dialogue pages")
         enemy = event.get("enemy", -1)
-        hp = 0 if enemy < 0 else min(255, max(1, int(rpg["enemies"][enemy].get("hp", 1))))
+        opponent = {} if enemy < 0 else rpg["enemies"][enemy]
+        hp = 0 if enemy < 0 else min(255, max(1, int(opponent.get("hp", 1))))
+        enemy_attack = min(127, max(0, int(opponent.get("atk", 0))))
         events.extend(struct.pack("<BBBBIIBB", event["x"], event["y"], hp,
-                                  int(event.get("effect") == "ending"),
+                                  (enemy_attack << 1) | int(event.get("effect") == "ending"),
                                   flags.get(event.get("requires"), 0), flags.get(event.get("flag"), 0),
                                   len(panels) // 1920, len(pages)))
         for page in pages:
@@ -92,7 +118,10 @@ def encode_adventure(project, asset_index, image_index, images, font_path):
             for row, line in enumerate(page):
                 draw_label(painter, line, 8, 17 + row * 15, font, 1)
             panels.extend(box.tobytes())
-    return struct.pack("<BBH", len(allowed), min(255, max(1, int(rpg["actors"][0].get("atk", 1)))), 0) + title + events + panels
+    actor = rpg["actors"][0]
+    stats = [min(255, max(minimum, int(actor.get(key, default))))
+             for key, default, minimum in (("atk", 1, 1), ("hp", 20, 1), ("def", 0, 0))]
+    return bytes([len(allowed), *stats]) + title + events + panels
 
 
 def build(source, font_path=None):
@@ -169,7 +198,7 @@ def build(source, font_path=None):
         adventure = encode_adventure(project, asset_index, aidx, imag, font_path)
         adventure += struct.pack("<I", len(adventure))
     payload = mask + b"".join(table) + blob + adventure + foreground + background
-    return HEADER.pack(b"S4N2" if adventure else b"S4N1", HEADER.size + len(payload), zlib.crc32(payload),
+    return HEADER.pack(b"S4N3" if adventure else b"S4N1", HEADER.size + len(payload), zlib.crc32(payload),
                        WIDTH, HEIGHT, sx*TILE+8, sy*TILE+14, actor_count, leader,
                        len(foreground)) + payload
 
