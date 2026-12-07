@@ -367,7 +367,8 @@ export async function ferrymanSample(project) {
   project.rpg={...project.rpg,assets,
     actors:[{name:"ツキ",hp:32,mp:8,atk:12,def:4,asset:"ferry-pilot",portrait:"ferry-pilot-face"},
       {name:"舟守",hp:25,mp:0,atk:7,def:3,asset:"ferry-keeper",portrait:"ferry-keeper-face"}],
-    enemies:[{name:"水鏡の影",hp:27,atk:7,def:2,xp:6,gold:4,asset:"ferry-shadow"}],
+    enemies:[{name:"水鏡の影",hp:27,atk:7,def:2,xp:6,gold:4,pattern:["attack","strong","attack"],asset:"ferry-shadow"}],
+    skills:[{name:"月の火",kind:"damage",element:"none",mp:3,power:12,level:1}],
     items:[{name:"月露のしずく",heal:18,price:0}],
     formations:[],quests:[],jobs:[],startPartyCount:1,standardMenu:true,
     eventRules:[

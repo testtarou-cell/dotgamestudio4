@@ -37,6 +37,7 @@ def encode_adventure(project, asset_index, image_index, images, font_path):
     world, rpg = project["world"], project["rpg"]
     game_map = world["maps"][0]["id"]
     font = ImageFont.truetype(str(font_path), 14)
+    body = ImageFont.truetype(str(font_path), 13)
     large = ImageFont.truetype(str(font_path), 21)
 
     def draw_label(draw, text, x, y, face, color):
@@ -126,13 +127,13 @@ def encode_adventure(project, asset_index, image_index, images, font_path):
         focus_x, focus_y = (focus["x"], focus["y"]) if focus else (255, 255)
         if event.get("trigger") == "touch" and not event.get("flag"):
             raise ValueError("Native automatic events need a completion flag")
-        text_width = 165 if portrait_ordinal != 255 else 222
+        text_width = 171 if portrait_ordinal != 255 else 222
         text_x = 62 if portrait_ordinal != 255 else 8
         lines = []
         for paragraph in text.splitlines():
             current = ""
             for character in paragraph:
-                if current and font.getlength(current + character) > text_width:
+                if current and body.getlength(current + character) > text_width:
                     lines.append(current)
                     current = ""
                 current += character
@@ -146,17 +147,20 @@ def encode_adventure(project, asset_index, image_index, images, font_path):
         opponent = {} if enemy < 0 else rpg["enemies"][enemy]
         hp = 0 if enemy < 0 else min(255, max(1, int(opponent.get("hp", 1))))
         enemy_attack = min(127, max(0, int(opponent.get("atk", 0))))
-        events.extend(struct.pack("<BBBBIIBBBBBB", event["x"], event["y"], hp,
+        events.extend(struct.pack("<BBBBIIBBBBBBBB", event["x"], event["y"], hp,
                                   (enemy_attack << 1) | int(event.get("effect") == "ending"),
                                   flags.get(event.get("requires"), 0), flags.get(event.get("flag"), 0),
                                   len(panels) // 1920, len(pages), portrait_ordinal,
-                                  int(event.get("trigger") == "touch"), focus_x, focus_y))
+                                  int(event.get("trigger") == "touch"), focus_x, focus_y,
+                                  min(255, max(0, int(opponent.get("def", 0)))),
+                                  min(99, max(0, int(event.get("rewardCount", 0))))
+                                  if event.get("rewardItem") == 0 else 0))
         for page_index, page in enumerate(pages):
             box = Image.new("1", (240, 64))
             painter = ImageDraw.Draw(box)
             draw_label(painter, event.get("speaker", "")[:12], text_x, 1, font, 1)
             for row, line in enumerate(page):
-                draw_label(painter, line, text_x, 17 + row * 15, font, 1)
+                draw_label(painter, line, text_x, 17 + row * 15, body, 1)
             if page_index + 1 < len(pages):
                 painter.polygon(((222, 53), (230, 53), (226, 58)), fill=1)
             panels.extend(box.tobytes())
@@ -165,6 +169,11 @@ def encode_adventure(project, asset_index, image_index, images, font_path):
              for key, default, minimum in (("atk", 1, 1), ("hp", 20, 1), ("def", 0, 0))]
     header = bytes([len(allowed), *stats])
     header += struct.pack("<BBH", len(panels) // 1920, len(portraits) // 4608, roll.height)
+    skill = (rpg.get("skills") or [{}])[0]
+    item = (rpg.get("items") or [{}])[0]
+    battle = (actor.get("mp", 0), skill.get("mp", 3), skill.get("power", 12),
+              item.get("heal", 0))
+    header += bytes(min(255, max(0, int(value))) for value in battle)
     return header + title + ending + events + panels + portraits + roll.tobytes()
 
 
@@ -242,7 +251,7 @@ def build(source, font_path=None):
         adventure = encode_adventure(project, asset_index, aidx, imag, font_path)
         adventure += struct.pack("<I", len(adventure))
     payload = mask + b"".join(table) + blob + adventure + foreground + background
-    return HEADER.pack(b"S4N5" if adventure else b"S4N1", HEADER.size + len(payload), zlib.crc32(payload),
+    return HEADER.pack(b"S4N6" if adventure else b"S4N1", HEADER.size + len(payload), zlib.crc32(payload),
                        WIDTH, HEIGHT, sx*TILE+8, sy*TILE+14, actor_count, leader,
                        len(foreground)) + payload
 
