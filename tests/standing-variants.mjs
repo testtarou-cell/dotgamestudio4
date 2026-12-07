@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import {standingSlot,standingVisual,standingVariantIssues} from '../public/character-designer.js';
+import {assetReferences} from '../public/asset-audit.js';
+import {fromLegacy,commandIssues} from '../public/event-sequence.js';
+import {projectMarkdown} from '../public/data-exchange.js';
+const a={name:'カイ',standing:'normal',standingVariants:Array.from({length:9},(_,i)=>'pose'+(i+2))},actors=[a];
+assert.equal(standingVisual({speakerActor:0,standing:'direct'},actors),'direct');
+assert.equal(standingVisual({speakerActor:0},actors),'normal');
+for(let i=1;i<=10;i++){assert.equal(standingSlot(a,i),i===1?'normal':'pose'+i);assert.equal(standingVisual({speakerActor:0,standing:'direct',standingNumber:i},actors),standingSlot(a,i))}
+assert.equal(standingVisual({speakerActor:0,standingNumber:10},[{standing:'normal'}]),'normal');
+assert.equal(standingVisual({speakerActor:-1,standingNumber:10,standing:'npc'},actors),'npc');
+assert.equal(standingVisual({speakerActor:0,standing:'direct',standingNumber:11},actors),'direct');
+assert.deepEqual(standingVariantIssues({actors}),[]);assert.ok(standingVariantIssues({actors:[{standingVariants:Array(10).fill('x')}]}).length);
+const e={speakerActor:0,dialogMode:'large',standingNumber:10,standing:'direct',text:'hello',enemy:-1};
+assert.equal(fromLegacy(e)[0].standingNumber,10);assert.ok(commandIssues([{...fromLegacy(e)[0],standingNumber:11}],{actors,assets:[]}).length);
+const p={name:'試験',world:{maps:[]},rpg:{actors,eventRules:[e]}};
+assert.ok(assetReferences(p).some(x=>x.id==='pose10'&&x.label.includes('10')));
+assert.match(projectMarkdown(p),/大型立ち絵番号 10/);assert.match(projectMarkdown(p),/カイ \/ 10: pose10/);
+assert.equal(standingVisual({speakerActor:0,standingNumber:10},JSON.parse(JSON.stringify(actors))),'pose10');
+console.log('Standing variants: all ten slots, legacy direct images, fallback, event conversion, asset audit and Markdown');

@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+const load=async path=>import('data:text/javascript;base64,'+Buffer.from(await readFile(new URL('../public/'+path,import.meta.url))).toString('base64'));
+const R=await load('rpg.js'),D=await load('data-exchange.js');
+const r=R.defaults();r.extraStats=[{id:'speed',label:'すばやさ'},{id:'luck',label:'運'}];r.actors[0].extraStats={speed:7};r.actors[0].extraStatGrowth={speed:2};
+r.statusFields=[{id:'extra:speed',label:'敏捷'},{id:'extra:luck',label:'運'},{id:'hp',label:'生命力'},{id:'atk',label:'攻撃力'}];
+let s=R.state(r);assert.deepEqual(R.statusRows(r,s.party[0]).map(x=>x.label),['敏捷','生命力','攻撃力']);assert.equal(R.statusValue(r,s.party[0],'extra:luck'),null);
+assert.equal(R.statusValue(r,s.party[1],'extra:speed'),null);
+R.gainExperience(s.party[0],r,200);assert.ok(s.party[0].level>1);assert.equal(s.party[0].extraStats.speed,7+2*(s.party[0].level-1));assert.equal(r.actors[0].extraStats.speed,7);
+let saved=JSON.parse(JSON.stringify(s));assert.equal(R.statusValue(r,saved.party[0],'extra:speed'),s.party[0].extraStats.speed);
+assert.equal(R.switchParty(s,r,[1]),true);assert.equal(R.switchParty(s,r,[0]),true);assert.equal(s.party[0].extraStats.speed,saved.party[0].extraStats.speed);
+let md=D.projectMarkdown({name:'試験',world:{maps:[],customScreens:{hud:true}},rpg:r});assert.match(md,/敏捷/);assert.match(md,/Lv増加 2/);assert.match(md,/hud: 編集UI/);
+console.log('Status rows: optional values, display order/label, growth, DB isolation, JSON and reserve');

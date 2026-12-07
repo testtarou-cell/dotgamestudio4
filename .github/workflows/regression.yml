@@ -1,0 +1,79 @@
+name: Studio3 regression
+on:
+  push:
+    paths:
+      - 'public/**'
+      - 'src/**'
+      - 'scripts/**'
+      - 'wrangler.jsonc'
+      - 'tests/**'
+      - '.github/workflows/regression.yml'
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/build-info.mjs
+      - run: node tests/build-info.mjs
+      - run: node tests/pixel-movement.mjs
+      - run: node tests/map-regression.mjs
+      - run: node tests/free-movement.mjs
+      - run: node tests/sample-movement.mjs
+      - run: node tests/event-branching.mjs
+      - run: node tests/common-events.mjs
+      - run: node tests/event-camera.mjs
+      - run: node tests/event-integration.mjs
+      - run: node tests/sample-music.mjs
+      - run: node tests/opening-timeline.mjs
+      - run: node tests/battle-skills.mjs
+      - run: node tests/battle-navigation.mjs
+      - run: node tests/esp-portable.mjs
+      - run: node tests/esp-boot-map.mjs
+      - run: node tests/cyd-export.mjs
+      - run: cc -std=c11 -Wall -Wextra -Werror tests/cyd-touch.c -o /tmp/cyd-touch && /tmp/cyd-touch
+      - run: node tests/cyd-display.mjs /tmp/cyd-layout-js.txt
+      - run: cc -std=c11 -Wall -Wextra -Werror tests/cyd-display.c -o /tmp/cyd-layout && /tmp/cyd-layout > /tmp/cyd-layout-c.txt && diff -u /tmp/cyd-layout-js.txt /tmp/cyd-layout-c.txt
+      - run: node tests/dotgp-format.mjs /tmp/studio3-test.dotgp
+      - run: cc -std=c11 -Wall -Wextra -Werror tests/dotgp-read.c -o /tmp/dotgp-read && /tmp/dotgp-read /tmp/studio3-test.dotgp
+      - run: cc -std=c11 -Wall -Wextra -Werror tests/cyd-render.c -o /tmp/cyd-render && /tmp/cyd-render /tmp/studio3-test.dotgp
+      - run: node tests/cyd-actors.mjs /tmp/studio3-actors.dotgp
+      - run: cc -std=c11 -Wall -Wextra -Werror tests/cyd-actors.c -o /tmp/cyd-actors && /tmp/cyd-actors /tmp/studio3-actors.dotgp
+      - run: cc -std=c11 -Wall -Wextra -Werror tests/cyd-motion.c -o /tmp/cyd-motion && /tmp/cyd-motion
+      - run: node tests/cyd-portals.mjs /tmp/studio3-portals.dotgp
+      - run: cc -std=c11 -Wall -Wextra -Werror tests/cyd-portals.c -o /tmp/cyd-portals && /tmp/cyd-portals /tmp/studio3-portals.dotgp
+      - run: node tests/battle-conditions.mjs
+      - run: node tests/enemy-growth.mjs
+      - run: node tests/facilities.mjs
+      - run: node tests/party-roster.mjs
+      - run: node tests/status-ui.mjs
+      - run: node tests/ui-navigation.mjs
+      - run: node tests/ui-action-editor.mjs
+      - run: node tests/ui-text-bindings.mjs
+      - run: node tests/ui-groups.mjs
+      - run: node tests/database-audit.mjs
+      - run: node tests/formations.mjs
+      - run: node tests/scenario-tools.mjs
+      - run: node tests/event-route-editor.mjs
+      - run: node tests/map-workspace.mjs
+      - run: node tests/data-exchange.mjs
+      - run: node tests/component-transfer.mjs
+      - run: node tests/sample-adventure.mjs
+      - run: node tests/project-recovery.mjs
+      - run: node tests/hero-opening.mjs
+      - run: node tests/art-production.mjs
+      - run: node tests/standing-variants.mjs
+      - run: node tests/gate-message.mjs
+      - run: node tests/choice-ui.mjs
+      - run: node tests/music-score-editor.mjs
+      - run: node tests/art-automation.mjs
+      - run: node --input-type=module --check < src/worker.js
+      - run: |
+          node --input-type=module -e 'import {readFileSync,writeFileSync} from "node:fs"; const h=readFileSync("public/index.html","utf8"); const m=h.match(/<script type="module">([\s\S]*?)<\/script>/); if(!m)throw Error("missing module");writeFileSync("/tmp/studio3-index.mjs",m[1]);'
+          node --check /tmp/studio3-index.mjs
+          for f in public/*.js; do node --input-type=module --check < "$f" || exit 1; done

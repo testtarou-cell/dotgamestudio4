@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+const load=async n=>import('data:text/javascript;base64,'+Buffer.from(await readFile(new URL('../public/'+n,import.meta.url))).toString('base64'));
+const {renderUiText,bindingIssues,textBindings}=await load('ui-text-bindings.js'),{scenarioSymbols,applyVariableCommand}=await load('event-sequence.js'),R=await load('rpg.js');
+let r=R.defaults();r.objectives=[{text:'王に会う',requires:'',complete:'king'},{text:'森に行く',requires:'king',complete:'forest'}];let s=R.state(r);let render=()=>renderUiText('目的：{objective} 得点：{var:score} {flag:king}',{objective:R.currentObjective(s,r)},{variables:s.variables,flags:s.flags});
+assert.equal(render(),'目的：王に会う 得点：0 OFF');applyVariableCommand({}, {type:'variable',key:'score',op:'add',value:3},s.variables);s.flags.king=true;assert.equal(render(),'目的：森に行く 得点：3 ON');
+s.flags.forest=true;assert.equal(R.currentObjective(s,r),'');
+assert.equal(renderUiText('{name} {unknown} {var:__proto__} {stat:speed}',{name:'{var:score}'},{variables:{score:9},stat:()=>12}),'{var:score} {unknown} {var:__proto__} 12');
+let p={world:{maps:[]},rpg:{eventRules:[{commands:[{type:'variable',key:'score',op:'add',value:3}]}]},screens:{hud:[{type:'text',text:'{var:score} {flag:king}'}]}};
+let symbols=scenarioSymbols(p);assert.equal(symbols.find(x=>x.key==='score').read,2);assert.ok(symbols.find(x=>x.key==='king').where.includes('UI hud'));
+assert.equal(textBindings.length,20);assert.deepEqual(bindingIssues('{objective} {stat:speed} {bad}',[{id:'speed'}],symbols),['{bad}：未登録または不明な連携']);
+console.log('UI text bindings: objective progression, variables, flags, nonrecursive substitution and UI symbol references');

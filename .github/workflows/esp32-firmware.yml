@@ -1,0 +1,69 @@
+name: ESP32-S3 firmware boot test
+on:
+  push:
+    paths: ['firmware/**','scripts/esp-boot-fixture.mjs','public/esp-boot-map.js','.github/workflows/esp32-firmware.yml']
+  pull_request:
+    paths: ['firmware/**','scripts/esp-boot-fixture.mjs','public/esp-boot-map.js','.github/workflows/esp32-firmware.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v5.5.1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build actual Xtensa firmware
+        shell: bash
+        run: |
+          . /opt/esp/idf/export.sh
+          cd firmware/esp32
+          idf.py set-target esp32s3
+          idf.py build
+          idf.py merge-bin -o merged.bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: esp32-raw-firmware
+          path: firmware/esp32/build/merged.bin
+  emulate:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: esp32-raw-firmware
+          path: out
+      - run: node scripts/esp-boot-fixture.mjs out/studio3-map.bin out/merged.bin out/studio3-base.bin out/studio3-flash.bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: studio3-esp32-s3-boot-test
+          path: |
+            out/studio3-base.bin
+            out/studio3-map.bin
+            out/studio3-flash.bin
+      - name: Execute real firmware in pinned ESP-EMU
+        shell: bash
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d)
+          cd "$work"
+          archive=esp-emu-1.2.0-x86_64-unknown-linux-gnu.tar.gz
+          url=https://github.com/espressif/esp-emulator/releases/download/v1.2.0
+          curl -fsSLO "$url/$archive"
+          curl -fsSLO "$url/SHA256SUMS"
+          grep -F "$archive" SHA256SUMS | sha256sum -c -
+          tar xzf "$archive"
+          emu=$(find "$work" -type f -name esp-emu -print -quit)
+          test -n "$emu"
+          "$emu" --chip esp32s3 --firmware "$GITHUB_WORKSPACE/out/studio3-flash.bin" --timeout 30s --exit-on STUDIO3_SELFTEST_OK | tee "$GITHUB_WORKSPACE/out/emulator.log"
+          grep -q STUDIO3_MAP_READY "$GITHUB_WORKSPACE/out/emulator.log"
+          grep -q STUDIO3_SELFTEST_OK "$GITHUB_WORKSPACE/out/emulator.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: esp32-emulator-log
+          path: out/emulator.log

@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {chromium} from 'playwright';
+const html=await readFile(new URL('../public/index.html',import.meta.url),'utf8');
+const hook="window.__openingRead=()=>openingRun?{clock:openingRun.clock,elapsed:openingRun.elapsed,index:openingRun.index,audioMs:(openingRun.audio?.currentTime||0)*1000,caption:openingRun.config.cues[openingRun.index].caption}:null;";
+const browser=await chromium.launch({headless:true,args:['--autoplay-policy=no-user-gesture-required']});
+try{
+ const page=await browser.newPage({viewport:{width:1440,height:900},acceptDownloads:true});
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+ await page.route('http://127.0.0.1:8765/',r=>r.fulfill({status:200,contentType:'text/html;charset=utf-8',body:html.replace('</script></html>',hook+'\n</script></html>')}));
+ await page.goto('http://127.0.0.1:8765/',{waitUntil:'networkidle'});
+ const download=async()=>{const [d]=await Promise.all([page.waitForEvent('download'),page.locator('#export').click()]);return JSON.parse(await readFile(await d.path(),'utf8'))};
+ await page.locator('#newProject').click();let d=page.getByRole('dialog',{name:'新規RPG作成',exact:true});
+ await d.getByRole('textbox',{name:'新しい作品名',exact:true}).fill('同期OP試験');
+ await d.getByRole('button',{name:'新規RPGを作成',exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('新規RPGを作成しました'));
+ let p=await download();
+ // Original silent WAV test signal, 2 seconds, PCM 8 kHz mono.
+ let samples=16000,b=Buffer.alloc(44+samples*2);b.write('RIFF');b.writeUInt32LE(b.length-8,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(8000,24);b.writeUInt32LE(16000,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(samples*2,40);
+ p.world.music=[{name:'試験音声',data:'data:audio/wav;base64,'+b.toString('base64')}];p.world.opening={enabled:true,track:0,durationMs:2000,cues:[{atMs:0,asset:'',caption:'開始'},{atMs:500,asset:'',caption:'中盤'},{atMs:1300,asset:'',caption:'終盤'}]};
+ await page.locator('#file').setInputFiles({name:'opening.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(p))});await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('読み込み成功'));
+ await page.locator('[data-mode="audio"]').click();await page.getByRole('button',{name:'歌・ナレーション同期オープニング',exact:true}).click();
+ d=page.locator('dialog[open]');await d.getByLabel('キュー字幕 2',{exact:true}).fill('同期中盤');
+ await d.getByLabel('プレビュー時刻',{exact:true}).fill('700');assert.match(await d.textContent(),/キュー 2：同期中盤/);
+ await d.getByRole('button',{name:'オープニング設定を保存',exact:true}).click();
+ assert.equal((await download()).world.opening.cues[1].caption,'同期中盤');
+ const read=()=>page.evaluate(()=>window.__openingRead());
+ const start=async()=>{await page.locator('#play').click();await page.keyboard.press('z')};
+ await start();
+ await page.waitForFunction(()=>{let q=window.__openingRead();return q?.clock==='audio'&&q.index===1},null,{timeout:10000});
+ let q=await read();assert.equal(q.caption,'同期中盤');assert.ok(Math.abs(q.elapsed-q.audioMs)<200);
+ await page.keyboard.press('x');assert.equal(await read(),null);
+ await page.locator('#play').click();await start();
+ await page.waitForFunction(()=>window.__openingRead()===null,null,{timeout:10000});
+ await page.locator('#play').click();
+ await page.locator('[data-mode="audio"]').click();await page.getByRole('button',{name:'音声を無効化',exact:true}).click();
+ await start();await page.waitForFunction(()=>window.__openingRead()?.clock==='silent',null,{timeout:3000});
+ await page.keyboard.press('Enter');assert.equal(await read(),null);
+ await page.locator('#play').click();assert.deepEqual(errors,[]);
+ console.log('Actual opening UI: audio clock, subtitle cue, preview, skip, end, muted fallback and cleanup');
+}finally{await browser.close()}

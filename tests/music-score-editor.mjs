@@ -1,0 +1,2 @@
+import assert from 'node:assert/strict';import {defaultMusicScore,musicScoreIssues,renderMusic} from '../public/sample-music.js';
+const track={name:'試験',sampleRate:16000,score:defaultMusicScore()};assert.deepEqual(musicScoreIssues(track),[]);assert.equal(new TextDecoder().decode(renderMusic(track.score,track.sampleRate).slice(0,4)),'RIFF');assert.ok(musicScoreIssues({...track,score:{...track.score,bpm:0}}).length);assert.ok(musicScoreIssues({...track,score:{...track.score,melody:[[97]]}}).length);console.log('Editable compact score validates and renders PCM');

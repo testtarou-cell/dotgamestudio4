@@ -1,0 +1,35 @@
+name: Studio3 Cloudflare build preflight
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+    paths:
+      - 'public/**'
+      - 'src/**'
+      - 'scripts/**'
+      - 'wrangler.jsonc'
+      - '.github/workflows/cloudflare-build.yml'
+permissions:
+  contents: read
+jobs:
+  dry-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify required preview configuration
+        run: node -e 'const c=JSON.parse(require("node:fs").readFileSync("wrangler.jsonc","utf8")); if(!c.previews || typeof c.previews!=="object" || Array.isArray(c.previews)) throw Error("Missing Wrangler previews block")'
+      - run: npx --yes wrangler@4.168.0 --version
+      - name: Check production bundling without deployment
+        run: npx --yes wrangler@4.168.0 deploy --dry-run --outdir /tmp/studio3-worker
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+      - name: Check version upload bundling without deployment
+        run: npx --yes wrangler@4.168.0 versions upload --dry-run --outdir /tmp/studio3-preview
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+      - run: node tests/build-info.mjs

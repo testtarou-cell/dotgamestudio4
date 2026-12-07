@@ -1,0 +1,41 @@
+name: Studio3 browser smoke
+on:
+  push:
+    paths:
+      - 'public/**'
+      - 'src/**'
+      - 'scripts/**'
+      - 'tests/**'
+      - '.github/workflows/browser-smoke.yml'
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/build-info.mjs
+      - run: npm install --no-save --no-package-lock playwright@1.51.1
+      - run: npx playwright install --with-deps chromium
+      - run: |
+          python3 -m http.server 8765 --directory public > /tmp/studio3-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
+          node tests/opening-timeline-browser.mjs
+          node tests/battle-navigation-browser.mjs
+          node tests/party-roster-browser.mjs
+          node tests/status-ui-browser.mjs
+          node tests/ui-navigation-browser.mjs
+          node tests/ui-action-editor-browser.mjs
+          node tests/ui-text-bindings-browser.mjs
+          node tests/standing-variants-browser.mjs
+          node tests/gate-message-browser.mjs
+          node tests/music-score-editor-browser.mjs
+          node tests/new-rpg-workflow.mjs
+          node tests/browser-smoke.mjs

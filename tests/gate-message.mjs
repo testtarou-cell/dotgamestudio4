@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {defaultGateMessage,gateMessage,unmetGate} from '../public/gate-message.js';
+assert.equal(gateMessage({},{portal:true}).text,defaultGateMessage);
+assert.equal(gateMessage({},{portal:true,atlas:true}),null);
+assert.equal(gateMessage({}),null);
+assert.deepEqual(gateMessage({lockedMessage:' 王に会おう。 '},{portal:true}),{dialogMode:'text',text:'王に会おう。',speaker:'',portrait:''});
+assert.equal(gateMessage({lockedMessage:'a'.repeat(600)}).text.length,512);
+assert.equal(unmetGate({requires:'a',flag:'b'},{}),true);
+assert.equal(unmetGate({requires:'a',flag:'b'},{a:true}),false);
+assert.equal(unmetGate({requires:'a',flag:'b'},{b:true}),false);
+console.log('Gate messages: legacy default, custom text, event opt-in and flag checks');

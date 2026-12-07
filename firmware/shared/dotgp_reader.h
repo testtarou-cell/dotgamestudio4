@@ -1,0 +1,43 @@
+#pragma once
+#include <stdint.h>
+#include <stddef.h>
+#include <string.h>
+#define S3_DOTGP_MAX 64000000u
+#define S3_MAP_RECORD 19804u
+typedef int (*s3_read_at)(void *ctx,uint32_t offset,uint8_t *dst,size_t len);
+typedef struct {uint8_t dir[256];uint32_t count,size;} s3_package;
+static inline uint32_t s3_pkg_u32(const uint8_t*p){return (uint32_t)p[0]|(uint32_t)p[1]<<8|(uint32_t)p[2]<<16|(uint32_t)p[3]<<24;}
+static inline uint32_t s3_pkg_crc(uint32_t c,const uint8_t*p,size_t n){while(n--){c^=*p++;for(int i=0;i<8;i++)c=(c>>1)^((c&1)?0xedb88320u:0);}return c;}
+static inline int s3_pkg_open(s3_package*p,s3_read_at read,void*ctx,uint32_t actual){uint8_t h[12];if(actual<28||actual>S3_DOTGP_MAX||!read(ctx,0,h,12)||memcmp(h,"R3P1",4))return 0;p->size=s3_pkg_u32(h+4);p->count=s3_pkg_u32(h+8);if(p->size!=actual||p->count<1||p->count>16)return 0;uint32_t pos=12+16*p->count;if(pos>actual||!read(ctx,12,p->dir,p->count*16))return 0;for(uint32_t i=0;i<p->count;i++){uint8_t*d=p->dir+i*16;for(int k=0;k<4;k++){uint8_t c=d[k];if(!((c>='A'&&c<='Z')||(c>='0'&&c<='9')))return 0;}for(uint32_t j=0;j<i;j++)if(!memcmp(d,p->dir+j*16,4))return 0;uint32_t len=s3_pkg_u32(d+8);if(s3_pkg_u32(d+4)!=pos||len>actual-pos)return 0;pos+=len;}return pos==actual;}
+static inline const uint8_t*s3_pkg_find(const s3_package*p,const char id[4]){for(uint32_t i=0;i<p->count;i++)if(!memcmp(p->dir+i*16,id,4))return p->dir+i*16;return NULL;}
+static inline int s3_pkg_verify(const s3_package*p,s3_read_at read,void*ctx){uint8_t buf[512];for(uint32_t i=0;i<p->count;i++){const uint8_t*d=p->dir+i*16;uint32_t pos=s3_pkg_u32(d+4),len=s3_pkg_u32(d+8),crc=0xffffffffu;while(len){size_t n=len>sizeof(buf)?sizeof(buf):len;if(!read(ctx,pos,buf,n))return 0;crc=s3_pkg_crc(crc,buf,n);len-=(uint32_t)n;pos+=(uint32_t)n;}if((crc^0xffffffffu)!=s3_pkg_u32(d+12))return 0;}return 1;}
+static inline int s3_pkg_map_offset(const s3_package*p,s3_read_at read,void*ctx,uint32_t index,uint32_t*out){const uint8_t*d=s3_pkg_find(p,"MAPS");uint8_t h[8];if(!d||s3_pkg_u32(d+8)<8||!read(ctx,s3_pkg_u32(d+4),h,8))return 0;uint32_t count=s3_pkg_u32(h);if(count<1||count>64||index>=count||s3_pkg_u32(h+4)!=S3_MAP_RECORD||s3_pkg_u32(d+8)!=8+count*S3_MAP_RECORD)return 0;*out=s3_pkg_u32(d+4)+8+index*S3_MAP_RECORD;return 1;}
+static inline int s3_pkg_blocked(s3_read_at read,void*ctx,uint32_t map,int x,int y){if(x<0||x>=480||y<0||y>=320)return 1;unsigned tile=(unsigned)(y/16*30+x/16),bit=(unsigned)(y%16*16+x%16);uint8_t b;if(!read(ctx,map+604+tile*32+bit/8,&b,1))return 1;return !!(b&(1u<<(bit%8)));}
+
+typedef struct {uint8_t map,x,y,to,tx,ty;uint16_t flag;} s3_portal;
+typedef int (*s3_flag_on)(void*ctx,uint16_t index);
+/* return 1 open, 2 locked, 0 none, -1 malformed/read error. First matching record wins. */
+static inline int s3_pkg_portal(const s3_package*p,s3_read_at read,void*ctx,uint8_t map,uint8_t x,uint8_t y,s3_flag_on on,void*flags,s3_portal*out){const uint8_t*d=s3_pkg_find(p,"PORT"),*f=s3_pkg_find(p,"PFLG"),*m=s3_pkg_find(p,"MAPS");uint8_t h[4],fh[2],mh[4],r[8];if(!d||!f||!m||s3_pkg_u32(d+8)<4||s3_pkg_u32(f+8)<2||s3_pkg_u32(m+8)<4||!read(ctx,s3_pkg_u32(d+4),h,4)||!read(ctx,s3_pkg_u32(f+4),fh,2)||!read(ctx,s3_pkg_u32(m+4),mh,4))return -1;uint32_t n=s3_pkg_u32(h),nf=fh[0]|(uint32_t)fh[1]<<8,nm=s3_pkg_u32(mh);if(n>4096||nf>4096||nm<1||nm>64||s3_pkg_u32(d+8)!=4+n*8)return -1;for(uint32_t i=0;i<n;i++){if(!read(ctx,s3_pkg_u32(d+4)+4+i*8,r,8))return -1;uint16_t flag=(uint16_t)(r[6]|r[7]<<8);if(r[0]>=nm||r[3]>=nm||r[1]>=30||r[4]>=30||r[2]>=20||r[5]>=20||(flag!=65535u&&flag>=nf))return -1;if(r[0]==map&&r[1]==x&&r[2]==y){*out=(s3_portal){r[0],r[1],r[2],r[3],r[4],r[5],flag};return flag==65535u||(on&&on(flags,flag))?1:2;}}return 0;}
+
+/* INIT describes the first map and start cell. MAPS byte 1 holds movement flags. */
+typedef struct {uint8_t map,x,y,atlas,mode;uint16_t px,py;} s3_start;
+static inline int s3_pkg_start(const s3_package*p,s3_read_at read,void*ctx,s3_start*out){const uint8_t*d=s3_pkg_find(p,"INIT");uint8_t q[4],mh[4];uint32_t offset;if(!d||s3_pkg_u32(d+8)!=4||!read(ctx,s3_pkg_u32(d+4),q,4)||q[0]!=0||q[1]>=30||q[2]>=20||q[3]||!s3_pkg_map_offset(p,read,ctx,q[0],&offset)||!read(ctx,offset,mh,4)||mh[0]>1||mh[1]>15||mh[2]||mh[3])return 0;uint16_t x=(uint16_t)(q[1]*16+8),y=(uint16_t)(q[2]*16+14);if(!mh[0])for(int yy=y-2;yy<=y;yy++)for(int xx=x-3;xx<x+3;xx++)if(s3_pkg_blocked(read,ctx,offset,xx,yy))return 0;*out=(s3_start){q[0],q[1],q[2],mh[0],mh[1],x,y};return 1;}
+
+/* AIDX: fixed image directory; 0 missing, 1 present, -1 malformed. */
+typedef struct {uint16_t w,h,cols,rows;uint32_t offset,length;} s3_image;
+static inline uint16_t s3_pkg_u16(const uint8_t*p){return (uint16_t)(p[0]|(uint16_t)p[1]<<8);}
+static inline int s3_pkg_image(const s3_package*p,s3_read_at read,void*ctx,uint32_t ordinal,s3_image*out){const uint8_t*d=s3_pkg_find(p,"AIDX"),*im=s3_pkg_find(p,"IMAG");uint8_t h[4],r[16];if(!d||!im||s3_pkg_u32(d+8)<4||!read(ctx,s3_pkg_u32(d+4),h,4))return -1;uint32_t n=s3_pkg_u32(h),size=s3_pkg_u32(im+8);if(n>4096||ordinal>=n||s3_pkg_u32(d+8)!=4+n*16||!read(ctx,s3_pkg_u32(d+4)+4+ordinal*16,r,16))return -1;int empty=1;for(int i=0;i<16;i++)if(r[i])empty=0;if(empty)return 0;uint16_t w=s3_pkg_u16(r),height=s3_pkg_u16(r+2),cols=s3_pkg_u16(r+4),rows=s3_pkg_u16(r+6);uint32_t off=s3_pkg_u32(r+8),len=s3_pkg_u32(r+12);if(!w||w>960||!height||height>960||!cols||cols>w||!rows||rows>height||len!=(uint32_t)w*height*3||off>size||len>size-off)return -1;*out=(s3_image){w,height,cols,rows,off,len};return 1;}
+/* At most one LCD scanline (320 pixels = 960 bytes RGB565LE + alpha8). */
+static inline int s3_pkg_image_span(const s3_package*p,s3_read_at read,void*ctx,uint32_t ordinal,uint16_t x,uint16_t y,uint16_t count,uint8_t*dst,size_t capacity){s3_image a;const uint8_t*im=s3_pkg_find(p,"IMAG");if(!im||s3_pkg_image(p,read,ctx,ordinal,&a)!=1||!count||count>320||y>=a.h||x>=a.w||count>a.w-x||capacity<(size_t)count*3)return 0;return read(ctx,s3_pkg_u32(im+4)+a.offset+((uint32_t)y*a.w+x)*3,dst,(size_t)count*3);}
+
+/* MREF: maps reference original AIDX ordinals; 0xffff means absent.
+ * Flags 0..2 generated map, 3..5 missing SDOT, 6 own generated background. */
+typedef struct {uint16_t background,foreground,battle;uint8_t flags;} s3_map_images;
+static inline int s3_pkg_map_images(const s3_package*p,s3_read_at read,void*ctx,uint32_t index,s3_map_images*out){const uint8_t*d=s3_pkg_find(p,"MREF"),*a=s3_pkg_find(p,"AIDX"),*m=s3_pkg_find(p,"MAPS");uint8_t h[4],ah[4],mh[4],r[8];if(!d||!a||!m||s3_pkg_u32(d+8)<4||s3_pkg_u32(a+8)<4||s3_pkg_u32(m+8)<4||!read(ctx,s3_pkg_u32(d+4),h,4)||!read(ctx,s3_pkg_u32(a+4),ah,4)||!read(ctx,s3_pkg_u32(m+4),mh,4))return 0;uint32_t n=s3_pkg_u32(h),assets=s3_pkg_u32(ah);if(n<1||n>64||n!=s3_pkg_u32(mh)||assets>4096||index>=n||s3_pkg_u32(d+8)!=4+n*8||!read(ctx,s3_pkg_u32(d+4)+4+index*8,r,8)||r[6]>127||r[7])return 0;uint16_t bg=s3_pkg_u16(r),fg=s3_pkg_u16(r+2),battle=s3_pkg_u16(r+4);if((bg!=65535u&&bg>=assets)||(fg!=65535u&&fg>=assets)||(battle!=65535u&&battle>=assets))return 0;*out=(s3_map_images){bg,fg,battle,r[6]};return 1;}
+static inline uint16_t s3_blend565(uint16_t dst,uint16_t src,uint8_t alpha){if(!alpha)return dst;if(alpha==255)return src;unsigned inv=255u-alpha;unsigned r=(((dst>>11)&31)*inv+((src>>11)&31)*alpha+127)/255,g=(((dst>>5)&63)*inv+((src>>5)&63)*alpha+127)/255,b=((dst&31)*inv+(src&31)*alpha+127)/255;return (uint16_t)((r<<11)|(g<<5)|b);}
+static inline int s3_composite565(uint16_t*dst,size_t capacity,const uint8_t*span,size_t bytes,size_t offset){if(!dst||!span||bytes>960||bytes%3||offset>capacity||bytes/3>capacity-offset)return 0;for(size_t i=0;i<bytes/3;i++)dst[offset+i]=s3_blend565(dst[offset+i],s3_pkg_u16(span+3*i),span[3*i+2]);return 1;}
+
+#define S3_STATIC_BASE 307200u
+#define S3_STATIC_RECORD 768000u
+/* LAYR: 480x320 base RGB565LE and front RGB565LE+alpha8, read one span. */
+static inline int s3_pkg_static_span(const s3_package*p,s3_read_at read,void*ctx,uint32_t map,int front,uint16_t x,uint16_t y,uint16_t count,uint8_t*dst,size_t capacity){const uint8_t*d=s3_pkg_find(p,"LAYR"),*m=s3_pkg_find(p,"MAPS");uint8_t h[8],mh[4];if(!d||!m||!dst||s3_pkg_u32(d+8)<8||s3_pkg_u32(m+8)<4||!read(ctx,s3_pkg_u32(d+4),h,8)||!read(ctx,s3_pkg_u32(m+4),mh,4))return 0;uint32_t n=s3_pkg_u32(h);unsigned stride=front?3u:2u;if(n<1||n>64||n!=s3_pkg_u32(mh)||s3_pkg_u32(h+4)!=S3_STATIC_RECORD||s3_pkg_u32(d+8)!=8+n*S3_STATIC_RECORD||map>=n||(front!=0&&front!=1)||x>=480||y>=320||!count||count>320||count>480-x||capacity<(size_t)count*stride)return 0;uint32_t pos=s3_pkg_u32(d+4)+8+map*S3_STATIC_RECORD+(front?S3_STATIC_BASE:0)+((uint32_t)y*480+x)*stride;return read(ctx,pos,dst,(size_t)count*stride);}

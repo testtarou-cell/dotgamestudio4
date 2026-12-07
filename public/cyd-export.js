@@ -1,0 +1,11 @@
+// Physical CYD target; game bytes remain platform-neutral R3P1.
+import {espCompatibility} from './esp-portable.js';
+import {packDotgpDraft,readDotgp} from './dotgp-format.js';
+import {readStart} from './dotgp-maps.js';
+import {readInitialActors} from './dotgp-actors.js';
+import {CYD_VIEWS} from './cyd-display.js';
+export const CYD_PROFILE=Object.freeze({board:'ESP32-2432S028',chip:'ESP32 (Xtensa LX6)',physicalWidth:320,physicalHeight:240,stripRows:16,psramRequired:false,storage:'FAT32 microSD',folder:'games/',touch:CYD_VIEWS.touch,full:CYD_VIEWS.full,lcdCandidates:['ILI9341','ST7789'],controllerConfirmed:false});
+export function defaultCydName(name){let n=String(name||'');if(n.includes('勇者と七つの聖印'))return 'hero-seven-seals';if(n.includes('時の欠片'))return 'time-fragments';return /^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$/.test(n)?n:'studio3-game'}
+export function cydFileName(stem){if(typeof stem!=='string'||!/^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$/.test(stem)||/^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i.test(stem))throw Error('ファイル名は英数字・ハイフン・下線で1〜48文字（予約名不可）');return stem+'.dotgp'}
+export function cydReport(p,stem=defaultCydName(p.name)){let a=espCompatibility(p),name=cydFileName(stem);return {format:'STUDIO3-CYD-AUDIT1',project:p.name,profile:CYD_PROFILE,fileName:name,sdPath:'/games/'+name,savePath:'/games/'+name+'save',mapCount:a.mapCount,assetCount:a.assetCount,convertedAssets:a.sdotCount,assetBytes:a.bytes,estimatedBuffers:{twoLcdStrips:320*16*2*2,oneMap:19804,crcBuffer:512},issues:a.issues,canExport:!a.issues.some(i=>i.kind==='error'),runtimeReady:false,hardwareVerified:false}}
+export function exportCydGame(p,stem=defaultCydName(p.name),options={}){let report=cydReport(p,stem);if(!report.canExport)throw Error('互換性検査エラーを解消してください');let bytes=packDotgpDraft(p,options),sec=readDotgp(bytes);readStart(sec.get('INIT'),sec.get('MAPS'));let actorMaps=p.world.maps.map((m,i)=>{let q=readInitialActors(sec.get('ACTR'),i,sec.get('AIDX'),sec.get('IMAG').length);return {id:m.id,name:m.name||m.id,count:q.actors.length,omitted:q.omitted,leader:q.actors.some(a=>a.kind===0)}});return {bytes,report:{...report,actorMaps,actorCount:actorMaps.reduce((n,m)=>n+m.count,0),actorOmitted:actorMaps.reduce((n,m)=>n+m.omitted,0),byteLength:bytes.length,sections:[...sec].map(([id,data])=>({id,bytes:data.length}))}}}

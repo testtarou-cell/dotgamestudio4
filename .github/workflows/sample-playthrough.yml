@@ -1,0 +1,33 @@
+name: Studio3 sample playthrough
+on:
+  push:
+    paths:
+      - 'public/**'
+      - 'tests/sample-playthrough.mjs'
+      - 'tests/ferryman-browser.mjs'
+      - 'tests/sample-facilities.mjs'
+      - 'tests/campaign-probe.js'
+      - '.github/workflows/sample-playthrough.yml'
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  playthrough:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/build-info.mjs
+      - run: npm install --no-save --no-package-lock playwright@1.51.1
+      - run: npx playwright install --with-deps chromium
+      - run: |
+          python3 -m http.server 8765 --directory public > /tmp/studio3-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
+          node tests/ferryman-browser.mjs
+          node tests/sample-playthrough.mjs
+          node tests/sample-facilities.mjs

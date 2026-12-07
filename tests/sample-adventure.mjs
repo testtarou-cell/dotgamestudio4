@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import * as RPG from '../public/rpg.js';
+import {sampleGoals,installSampleAdventure,replaySampleGates} from '../public/sample-adventure.js';
+import {assetAudit} from '../public/asset-audit.js';
+import {scenarioSymbols} from '../public/event-sequence.js';
+let r=RPG.defaults(),p={rpg:r,world:{maps:[{id:'main',portals:[]}]}},goals=sampleGoals.time;
+r.eventRules=goals.map(([flag],i)=>({flag,map:'main',requires:i?goals[i-1][0]:'',enemy:0,effect:i===goals.length-1?'ending':''}));
+installSampleAdventure(p,'time');let before=JSON.stringify(p),q=replaySampleGates(p,'time');assert.equal(q.steps.length,6);assert.equal(q.ending,true);assert.equal(JSON.stringify(p),before);
+assert.ok(scenarioSymbols(p).find(a=>a.key==='intro').read>0);
+r.eventRules[0].pages=[{commands:[{type:'scene',asset:'missing'}]}];r.commonEvents=[{name:'shared',commands:[{type:'dialogue',portrait:'missing2'}]}];r.assets=[{id:'ref',mapRef:'absent'}];let audit=assetAudit(p);assert.ok(audit.missing.some(a=>a.path.includes('pages')));assert.ok(audit.missing.some(a=>a.path.includes('commonEvents')));assert.ok(audit.bad.some(a=>a.id==='ref'));console.log('sample goals, static story gates, nested asset references');
+
+const {replaySampleCampaign}=await import('../public/sample-adventure.js');let fixture={rpg:RPG.defaults(),world:{maps:[{id:'main',portals:[]}]}};fixture.rpg.enemies[0].hp=1;fixture.rpg.eventRules=sampleGoals.time.map(([flag],i)=>({flag,map:'main',requires:i?sampleGoals.time[i-1][0]:'',enemy:0,effect:i===5?'ending':''}));installSampleAdventure(fixture,'time');let campaign=replaySampleCampaign(fixture,'time');assert.equal(campaign.steps.length,6);assert.equal(campaign.bestiary[0].defeated,6);assert.equal(campaign.gold,20+6*fixture.rpg.enemies[0].gold+fixture.rpg.quests[0].reward);assert.deepEqual(replaySampleCampaign(fixture,'time'),campaign);console.log('continuous campaign actual combat/rewards/growth and JSON roundtrip');
+
+const {installSampleQuality}=await import('../public/sample-adventure.js');let polished={rpg:RPG.defaults()};polished.rpg.enemies.push({name:'E2',hp:48,atk:8,def:3,xp:25,gold:20},{name:'E3',hp:70,atk:10,def:4,xp:35,gold:30});polished.rpg.skills=RPG.sampleSkills();polished.rpg.eventRules=[{flag:'intro',text:'開始'}];let oldItems=structuredClone(polished.rpg.items);installSampleQuality(polished,'time');assert.deepEqual(polished.rpg.items.slice(0,-1),oldItems);assert.equal(RPG.state(polished.rpg).party[0].gear.accessory,oldItems.length);assert.equal(RPG.state(polished.rpg).party[0].equipDef,1);assert.equal(polished.rpg.enemies[1].hp,145);assert.equal(polished.rpg.skills.at(-1).kind,'revive');let once=JSON.stringify(polished);installSampleQuality(polished,'time');assert.equal(JSON.stringify(polished),once);console.log('authored sample gear, support skills, boss pattern, dialogue and idempotence');

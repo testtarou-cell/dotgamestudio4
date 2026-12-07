@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+const load=async path=>import('data:text/javascript;base64,'+Buffer.from(await readFile(new URL('../public/'+path,import.meta.url))).toString('base64'));
+const {defaultOpening,openingIssues,cueAt}=await load('opening-timeline.js'),{assetReferences}=await load('asset-audit.js'),{projectMarkdown}=await load('data-exchange.js');
+const world={maps:[],music:[{name:'歌'}]},rpg={assets:[{id:'scene'}]},q={...defaultOpening(),enabled:true,track:0,durationMs:3000,cues:[{atMs:0,asset:'scene',caption:'第一場面'},{atMs:500,asset:'',caption:'第二場面'},{atMs:2000,asset:'scene',caption:'最終場面'}]};
+assert.deepEqual(openingIssues(q,world,rpg),[]);
+for(let [ms,i] of [[0,0],[499,0],[500,1],[1999,1],[2000,2],[2999,2]])assert.equal(cueAt(q.cues,ms),i);
+for(let change of [{durationMs:100},{track:1},{cues:[]},{cues:[{atMs:1,asset:'',caption:''}]},{cues:[q.cues[0],q.cues[0]]},{cues:[{...q.cues[0],asset:'absent'}]},{cues:[{...q.cues[0],caption:'あ'.repeat(67)}]}])assert.ok(openingIssues({...q,...change},world,rpg).length);
+let project={name:'試験',world:{...world,opening:q},rpg};assert.equal(assetReferences(project).filter(x=>x.id==='scene').length,2);
+assert.match(projectMarkdown(project),/500ms: .*第二場面/);
+console.log('Opening timeline: exact cue boundaries, invalid config, references, project Markdown');

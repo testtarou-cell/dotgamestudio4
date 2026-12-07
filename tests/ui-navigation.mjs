@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+const N=await import('data:text/javascript;base64,'+Buffer.from(await readFile(new URL('../public/ui-navigation.js',import.meta.url))).toString('base64'));
+const id='page_'+'a'.repeat(32),id2='page_'+'b'.repeat(32);
+const b=(x,y,action)=>({type:'button',visible:true,text:action,action,x,y,w:40,h:20});
+let p={world:{uiPages:[{id,name:'A'},{id:id2,name:'B'}]},screens:{menu:[b(0,0,'goto:'+id)],title:[],[id]:[b(0,0,'goto:'+id2),b(70,0,'back'),b(0,30,'back')],[id2]:[b(0,0,'goto:'+id)]}};
+assert.deepEqual(N.pageIssues(p),[]);assert.deepEqual(N.navigationAudit(p).issues,[]);
+let bs=N.pageButtons(p.screens[id]);assert.equal(N.nextPageButton(bs,0,'RIGHT'),1);assert.equal(N.nextPageButton(bs,0,'DOWN'),2);assert.equal(N.nextPageButton(bs,0,'LEFT'),0);assert.equal(N.hitPageButton(bs,75,10),1);assert.equal(N.hitPageButton(bs,50,10),-1);
+assert.equal(N.pageLinks(p,id).length,2);p.screens.menu[0].visible=false;assert.equal(N.navigationAudit(p).issues.length,2);
+p.screens[id2][0].action='goto:absent';assert.ok(N.navigationAudit(p).issues.some(x=>x.includes('遷移先なし')));
+assert.deepEqual(N.pageIssues({}),[]);
+console.log('UI pages: validated IDs, geometry, hit test, cycles, unreachable and missing targets');

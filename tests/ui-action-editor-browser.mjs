@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {chromium} from 'playwright';
+const html=await readFile(new URL('../public/index.html',import.meta.url),'utf8');
+const hook="window.__actionRead=()=>({stack:customNav.map(x=>({...x})),menu,titleOpen,fieldPage});";
+const browser=await chromium.launch({headless:true});
+try{
+ const page=await browser.newPage({viewport:{width:1440,height:900},acceptDownloads:true});let errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+ await page.route('http://127.0.0.1:8765/',r=>r.fulfill({status:200,contentType:'text/html;charset=utf-8',body:html.replace('</script></html>',hook+'\n</script></html>')}));
+ await page.goto('http://127.0.0.1:8765/',{waitUntil:'networkidle'});
+ const read=()=>page.evaluate(()=>window.__actionRead());
+ const download=async()=>{const [d]=await Promise.all([page.waitForEvent('download'),page.locator('#export').click()]);return JSON.parse(await readFile(await d.path(),'utf8'))};
+ await page.locator('#newProject').click();let d=page.getByRole('dialog',{name:'新規RPG作成',exact:true});await d.getByRole('textbox',{name:'新しい作品名',exact:true}).fill('操作編集試験');await d.getByRole('button',{name:'新規RPGを作成',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('新規RPGを作成しました'));
+ await page.locator('[data-mode="ui"]').click();await page.locator('#tools select').first().selectOption('menu');
+ await page.getByRole('button',{name:'＋ 文字',exact:true}).click();
+ let old=(await download()).screens.menu.at(-1);
+ await page.getByRole('button',{name:'文字を操作できるボタンにする',exact:true}).click();
+ let converted=(await download()).screens.menu.at(-1);assert.equal(converted.type,'button');assert.equal(converted.buttonStyle,'text');for(let k of ['x','y','w','h','text','color','size'])assert.equal(converted[k],old[k]);
+ await page.getByRole('button',{name:'新しい画面を作成して接続',exact:true}).click();d=page.locator('dialog[open]');await d.getByLabel('画面名',{exact:true}).fill('人物紹介');await d.getByRole('button',{name:'画面を作成',exact:true}).click();
+ let p=await download(),a=p.world.uiPages[0].id;assert.equal(p.screens.menu.at(-1).action,'goto:'+a);
+ await page.getByRole('button',{name:'＋ ボタン',exact:true}).click();await page.getByLabel('操作',{exact:true}).selectOption('status');
+ p=await download();assert.equal(p.screens[a].at(-1).action,'status');
+ await page.locator('#tools select').first().selectOption('menu');await page.getByRole('button',{name:'＋ ボタン',exact:true}).click();
+ assert.ok(await page.locator('select[aria-label="操作"] optgroup[label="追加画面へ遷移"] option').count());
+ await page.getByLabel('操作',{exact:true}).selectOption('goto:'+a);await page.getByRole('button',{name:'遷移先の画面を編集',exact:true}).click();assert.equal(await page.locator('#tools select').first().inputValue(),a);
+ p=await download();await page.locator('#play').click();await page.keyboard.press('z');await page.keyboard.press('Enter');
+ let buttons=p.screens.menu.filter(n=>n.type==='button'&&n.visible),idx=buttons.findIndex(n=>n.buttonStyle==='text'&&n.action==='goto:'+a);for(let i=0;i<idx;i++)await page.keyboard.press('ArrowDown');await page.keyboard.press('z');assert.equal((await read()).stack.at(-1).id,a);
+ const target=p.screens[a].find(n=>n.action==='status'),rect=await page.locator('#c').boundingBox();await page.mouse.click(rect.x+(target.x+target.w/2)*rect.width/240,rect.y+(target.y+target.h/2)*rect.height/160);assert.equal((await read()).fieldPage,'status');
+ await page.keyboard.press('x');assert.equal((await read()).stack.at(-1).id,a);await page.keyboard.press('x');assert.equal((await read()).stack.length,0);assert.equal((await read()).menu,true);
+ await page.locator('#play').click();assert.deepEqual(errors,[]);console.log('UI action editor: text link conversion, create and connect page, grouped actions, target editor and runtime back');
+}finally{await browser.close()}

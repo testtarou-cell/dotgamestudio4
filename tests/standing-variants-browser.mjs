@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {chromium} from 'playwright';
+import {encodeDot} from '../public/sdot.js';
+const html=await readFile(new URL('../public/index.html',import.meta.url),'utf8');
+const hook="window.__standingRead=()=>({dialog,id:standingVisual(activeConversation,p.rpg.actors),number:activeConversation?.standingNumber});";
+const browser=await chromium.launch({headless:true});
+try{
+ const page=await browser.newPage({viewport:{width:1440,height:900},acceptDownloads:true});let errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+ await page.route('http://127.0.0.1:8765/',r=>r.fulfill({status:200,contentType:'text/html;charset=utf-8',body:html.replace('</script></html>',hook+'\n</script></html>')}));
+ await page.goto('http://127.0.0.1:8765/',{waitUntil:'networkidle'});
+ const download=async()=>{const [d]=await Promise.all([page.waitForEvent('download'),page.locator('#export').click()]);return JSON.parse(await readFile(await d.path(),'utf8'))};
+ await page.locator('#newProject').click();let d=page.getByRole('dialog',{name:'新規RPG作成',exact:true});await d.getByRole('textbox',{name:'新しい作品名',exact:true}).fill('立ち絵検査');await d.getByRole('button',{name:'新規RPGを作成',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('新規RPGを作成しました'));
+ let p=await download();
+ p.rpg.assets=['normal','pose10'].map((id,i)=>({id,name:i?'特殊ポーズ':'通常ポーズ',category:'大型立ち絵',cols:1,rows:1,dot:encodeDot(1,1,new Uint8ClampedArray(i?[0,255,0,255]:[255,0,0,255]))}));
+ p.rpg.actors[0].standing='normal';
+ p.rpg.eventRules=[{map:'main',x:15,y:9,text:'番号指定',speakerActor:0,dialogMode:'large',standing:'normal',enemy:-1,flag:'first'},{map:'main',x:15,y:11,text:'連続会話',enemy:-1,flag:'second',trigger:'touch',commandMode:'sequence',commands:[{type:'dialogue',text:'一番',speakerActor:0,dialogMode:'large',standingNumber:1},{type:'dialogue',text:'十番',speakerActor:0,dialogMode:'large',standingNumber:10}]}];
+ await page.locator('#file').setInputFiles({name:'standing.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(p))});await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('読み込み成功'));
+ await page.locator('[data-mode="database"]').click();
+ let group=page.locator('details').filter({has:page.locator('summary').getByText('大型立ち絵セット（01〜10）',{exact:true})}).last();
+ await group.locator(':scope > summary').click();
+ let slot=group.locator('.asset-picker').filter({has:page.locator('label').getByText('大型立ち絵 10',{exact:true})});
+ await slot.getByRole('button',{name:'画像を選ぶ…',exact:true}).click();
+ await page.locator('dialog[open]').getByRole('button',{name:'特殊ポーズ',exact:true}).click();
+ assert.equal((await download()).rpg.actors[0].standingVariants[8],'pose10');
+ await page.locator('[data-mode="scenario"]').click();
+ let method=page.getByLabel('大型立ち絵の指定方法',{exact:true});await method.selectOption('number');
+ await page.getByLabel('大型立ち絵番号',{exact:true}).selectOption('10');
+ p=await download();assert.equal(p.rpg.eventRules[0].standingNumber,10);assert.equal(p.rpg.eventRules[0].standing,'normal');
+ await page.locator('#play').click();await page.keyboard.press('z');await page.keyboard.press('z');
+ const read=()=>page.evaluate(()=>window.__standingRead());await page.waitForFunction(()=>window.__standingRead().id==='pose10');assert.equal((await read()).number,10);
+ await page.keyboard.press('z');await page.keyboard.press('ArrowDown');await page.waitForFunction(()=>window.__standingRead().dialog==='一番');assert.equal((await read()).id,'normal');
+ await page.keyboard.press('z');await page.waitForFunction(()=>window.__standingRead().dialog==='十番');assert.equal((await read()).id,'pose10');
+ await page.locator('#play').click();assert.deepEqual(errors,[]);console.log('Standing artwork: real slot picker, event number selection, legacy and sequential dialogue artwork switching');
+}finally{await browser.close()}

@@ -1,0 +1,4 @@
+import assert from 'node:assert/strict';import {exportBootMap,composeFlash,MAP_BYTES,GAME_OFFSET} from '../public/esp-boot-map.js';
+const p={world:{start:{x:15,y:10},maps:[{map:{w:30,h:20,tiles:Array(600).fill(0)}}]}};
+let map=exportBootMap(p);assert.equal(map.length,MAP_BYTES);assert.equal(new DataView(map.buffer).getUint16(8,true),248);assert.equal(new DataView(map.buffer).getUint16(10,true),174);
+let base=new Uint8Array(GAME_OFFSET+8).fill(255);base[0]=233;base.set(new TextEncoder().encode('S3BASE01'),GAME_OFFSET);let image=composeFlash(base,map);assert.deepEqual(image.slice(GAME_OFFSET,GAME_OFFSET+MAP_BYTES),map);assert.equal(image.length,GAME_OFFSET+65536);map[100]^=1;assert.throws(()=>composeFlash(base,map));assert.throws(()=>composeFlash(new Uint8Array(10),map));console.log('ESP boot map and merged flash composition verified');

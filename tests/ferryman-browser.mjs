@@ -1,0 +1,78 @@
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+const {chromium}=await import(process.env.STUDIO4_PLAYWRIGHT || "playwright");
+const html=await readFile(new URL("../public/index.html",import.meta.url),"utf8");
+const hook=await readFile(new URL("./campaign-probe.js",import.meta.url),"utf8");
+const root="http://127.0.0.1:8765/";
+const browser=await chromium.launch({headless:true,executablePath:process.env.STUDIO4_BROWSER});
+try {
+ const page=await browser.newPage({viewport:{width:1330,height:850}});
+ const errors=[];
+ page.on("pageerror",error=>errors.push(error.message));
+ page.on("dialog",d=>d.accept());
+ await page.route(root,r=>r.fulfill({contentType:"text/html;charset=utf-8",body:html.replace("</script></html>",hook+"\n</script></html>")}));
+ await page.goto(root,{waitUntil:"networkidle"});
+ await page.locator("#ferryman").click();
+ await page.waitForFunction(()=>/短編見本/.test(document.querySelector("#status").textContent));
+ assert.match(await page.locator("#status").textContent(),/読み込みました/);
+ const read=()=>page.evaluate(()=>window.__campaignProbe());
+ const press=async key=>{
+  await page.keyboard.press(key);
+  await page.waitForFunction(()=>!window.__campaignProbe().busy);
+ };
+ const shot=async name=>{
+  if(process.env.STUDIO4_SCREENSHOTS)await page.locator("#c").screenshot({path:process.env.STUDIO4_SCREENSHOTS+"/"+name+".png"});
+ };
+ await page.locator("#play").click();
+ assert.equal((await read()).phase,"title");
+ await shot("studio4-ferryman-title");
+ await press("z");
+ await shot("studio4-ferryman-field");
+ const goals=["ferry_departed","ferry_shadow","ferry_dawn"];
+ let battle=false, dialogue=false, saved=false;
+ for(let i=0;i<120;i++){
+  const state=await read();
+  if(state.phase==="ending")break;
+  if(state.phase==="dialog"||state.phase==="scene"||state.phase==="sequence"){
+   if(!dialogue){await shot("studio4-ferryman-dialogue");dialogue=true;}
+   await press("z");continue;
+  }
+  if(state.phase==="battle"){
+   if(!battle){await shot("studio4-ferryman-battle");battle=true;}
+   const key=await page.evaluate(()=>window.__campaignBattleKey());
+   assert.ok(key);await press(key);continue;
+  }
+  assert.equal(state.phase,"walk",JSON.stringify(state));
+  if(state.flags.ferry_departed&&!saved){
+   const before=await page.evaluate(()=>window.__campaignProgress());
+   await press("Enter");
+   const select=async (kind,action)=>{
+    const menu=await page.evaluate(()=>window.__campaignMenu());
+    const at=menu[kind].indexOf(action);
+    assert.ok(at>=0);
+    for(let j=0;j<(at-menu[kind+"Index"]+menu[kind].length)%menu[kind].length;j++)await press("ArrowDown");
+    await press("z");
+   };
+   await select("menu","save");
+   await page.locator("#play").click();await page.locator("#play").click();
+   await select("title","load");
+   assert.deepEqual(await page.evaluate(()=>window.__campaignProgress()),before);
+   saved=true;continue;
+  }
+  const target=goals.find(goal=>!state.flags[goal]);
+  assert.ok(target,JSON.stringify(state));
+  const path=await page.evaluate(flag=>window.__campaignPlan(flag),target);
+  assert.ok(path.length,JSON.stringify(state));
+  for(const key of path.slice(0,6)){
+   await press(key);
+   if((await read()).phase!=="walk")break;
+  }
+ }
+ const end=await read();
+ assert.equal(end.phase,"ending",JSON.stringify(end));
+ assert.ok(goals.every(goal=>end.flags[goal]));
+ assert.ok(battle&&dialogue&&saved);
+ assert.deepEqual(errors,[]);
+ await shot("studio4-ferryman-ending");
+ console.log("Ferryman: actual title, walking, dialogue, save/resume, battle and ending passed");
+}finally{await browser.close();}

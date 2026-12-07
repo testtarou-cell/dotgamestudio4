@@ -1,0 +1,11 @@
+import {writeFileSync} from 'node:fs';
+import {packDotgpDraft} from '../public/dotgp-format.js';
+import {encodeDot} from '../public/sdot.js';
+import {encodeStaticLayers} from '../public/dotgp-static.js';
+const map=id=>({id,map:{w:30,h:20,tiles:Array(600).fill(0)},portals:[]});
+const a=map('main'),b=map('village'),c=map('atlas');
+a.portals=[{x:15,y:10,to:'village',tx:5,ty:6},{x:1,y:1,to:'village',tx:5,ty:6,requires:'key'},{x:2,y:1,to:'village',tx:7,ty:7},{x:3,y:1,to:'atlas',tx:1,ty:1}];
+b.portals=[{x:5,y:6,to:'main',tx:15,ty:10}];b.map.tiles[7*30+7]=2;b.mobs=[{asset:'sprite',x:8,y:9}];b.freeMovement=true;c.travelMode='atlas';
+const p={name:'portal fixture',world:{maps:[a,b,c],start:{x:15,y:10}},rpg:{assets:[{id:'sprite',dot:encodeDot(1,1,Uint8ClampedArray.of(255,0,0,255))}],actors:[{asset:'sprite',displayWidth:17,displayHeight:25}],eventRules:[],commonEvents:[]},events:[],screens:{}};
+const staticLayers=encodeStaticLayers(p.world.maps,(m,layer)=>{let rgba=new Uint8Array(480*320*4);if(layer==='base')for(let i=3;i<rgba.length;i+=4)rgba[i]=255;return rgba});
+writeFileSync(process.argv[2],packDotgpDraft(p,{staticLayers}));
