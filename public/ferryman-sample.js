@@ -1,4 +1,4 @@
-import {encodeDot} from "./sdot.js";
+import {decodeDot,encodeDot} from "./sdot.js";
 
 const W = 30, H = 20, T = 16;
 const palette = {
@@ -72,18 +72,6 @@ function painter(ctx) {
   return (x,y,w,h,color) => {ctx.fillStyle=color;ctx.fillRect(x,y,w,h)};
 }
 
-function tree(p,x,y,tone) {
-  p(x+1,y+13,15,4,"#152e30");
-  p(x+7,y+9,4,8,"#695441");p(x+8,y+11,1,6,"#ae8052");
-  const foliage = tone ? ["#163a40","#26534d","#3a6b56","#66936c"] : ["#122e38","#1f4550","#2a5f61","#4a8880"];
-  for(let j=0;j<11;j++){
-    const inset = j<5 ? 5-Math.floor(j/2) : j>8 ? 2 : 0;
-    p(x+inset,y+j,16-inset*2,1,foliage[j<2?2:j<6?1:0]);
-  }
-  p(x+4,y+4,6,2,foliage[2]);p(x+6,y+3,4,1,foliage[3]);
-  p(x+3,y+8,4,1,foliage[2]);p(x+11,y+6,3,1,foliage[2]);
-}
-
 // Stamps are authored independently from the collision and terrain layers.
 // [asset, name, width, height, placements]. Each placement is [x, y, mirror, shaded].
 const vegetation=[
@@ -106,8 +94,8 @@ const landingLayout=[
   [8,8,"ferry-cottage"],
   [14,8,"ferry-dock"],[16,8,"ferry-boat"],
   [12,8,"ferry-cargo"],[22,5,"ferry-shrine"],
-  [15,10,"ferry-bridge"],[18,10,"ferry-bridge"],[21,10,"ferry-bridge-end"],
-  [13,8,"ferry-lamp"],[21,11,"ferry-lamp"],[23,6,"ferry-lamp"],[8,12,"ferry-lamp"],
+  [15,11,"ferry-bridge-west"],[18,11,"ferry-bridge-east"],
+  [13,8,"ferry-lamp"],[13,11,"ferry-lamp"],[21,11,"ferry-lamp"],[23,6,"ferry-lamp"],[8,12,"ferry-lamp"],
   ...vegetation.flatMap(([name,,,,points])=>points.map(([x,y,mirror,shade])=>[x,y,propId(name,mirror,shade)])),
 ];
 
@@ -161,19 +149,14 @@ function crate(p,x,y,size){
   p(x+1,y+3,size-2,1,"#a77a49");
 }
 
-function bridgeAsset(id,width){
-  return canvasAsset(id,"石橋",width,32,ctx=>{
-    const p=painter(ctx);
-    p(0,0,width,32,"#48474c");
-    for(let y=2;y<30;y+=7)for(let x=-(y%2)*5;x<width;x+=10){
-      p(x,y,9,6,["#77776c","#938978","#827e75"][hash(x,y)%3]);
-      p(x,y,8,1,"#afa491");
-    }
-    for(const y of [0]){
-      p(0,y,width,5,"#626761");
-      for(let x=0;x<width;x+=8)p(x,y,7,2,"#b4a893");
-    }
-  },{category:"配置物",indexed:true});
+const bridgeParts=[
+  ["west",0,48,15],["east",48,64,18],
+];
+function bridgeAssets(art) {
+  return bridgeParts.flatMap(([name,left,w])=>[["ferry-bridge-",0,48],["ferry-front-",21,27]]
+    .map(([prefix,top,h])=>canvasAsset(prefix+name,top?"石橋の前景":"石橋の床と橋脚",w,h,ctx=>{
+      ctx.drawImage(art,left,top,w,h,0,0,w,h);
+    },{category:"配置物",indexed:true})));
 }
 
 function bakeNightLight(ctx){
@@ -201,12 +184,15 @@ function bakeNightLight(ctx){
   ctx.putImageData(image,0,0);
 }
 
-function mapPaint(ctx) {
+function mapPaint(ctx,forest) {
   const p=painter(ctx);
   for(let y=0;y<H*T;y++)for(let x=0;x<W*T;x++)p(x,y,1,1,groundColor(x,y));
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){
     let kind=cell(x,y), X=x*T,Y=y*T,n=hash(x,y);
-    if(kind==="woods"&&n%7!==0)tree(p,X+(n%5)-2,Y+(n%3)-1,n&1);
+    if(kind==="woods"&&x%2===0&&y%2===0) {
+      const size=30+n%9;
+      ctx.drawImage(forest,X-4+n%5,Y-8,size,size);
+    }
     if(kind==="grass"&&pathDistance(X+8,Y+8)>324&&n%3===0)grass(p,X+(n>>5)%5,Y+(((n>>10)%7)+5),n);
     if(kind==="grass"&&river(x+1,y)&&n%3!==0)bankStone(p,X+7,Y+8);
     if(kind==="grass"&&river(x-1,y)&&n%3!==0)bankStone(p,X,Y+3);
@@ -240,10 +226,10 @@ async function vegetationAssets(){
   }))).flat();
 }
 
-function groundPieces(){
+function groundPieces(forest){
   const source=document.createElement("canvas");
   source.width=W*T;source.height=H*T;
-  mapPaint(source.getContext("2d",{willReadFrequently:true}));
+  mapPaint(source.getContext("2d",{willReadFrequently:true}),forest);
   const pieces=[];
   const size=4;
   for(let y=0;y<H;y+=size)for(let x=0;x<W;x+=size){
@@ -269,7 +255,7 @@ async function generatedAsset(id,name,file,w,h,category,indexed=false) {
 }
 
 export async function ferrymanSample(project) {
-  const [cover, shadow, pilgrim, keeper, cottage, pilotFace, keeperFace, landing, shrine] = await Promise.all([
+  const [cover, shadow, pilgrim, keeper, cottage, pilotFace, keeperFace, landing, shrine, stoneBridge, forest] = await Promise.all([
     generatedAsset("ferry-cover","月灯りの渡し守・表紙","./sample-ferryman.webp",240,160,"一枚絵"),
     generatedAsset("ferry-shadow","水鏡の影","./sample-ferryman-shadow.webp",48,48,"敵"),
     generatedAsset("ferry-pilot","ツキ・歩行","./sample-ferryman-walk.png",96,128,"歩行",true),
@@ -278,25 +264,32 @@ export async function ferrymanSample(project) {
     generatedAsset("ferry-pilot-face","ツキ・顔","./sample-ferryman-pilot-face.png",40,40,"顔",true),
     generatedAsset("ferry-keeper-face","舟守・顔","./sample-ferryman-keeper-face.png",40,40,"顔",true),
     loadImage("./sample-ferryman-landing.png"),
-    generatedAsset("ferry-shrine","月の社","./sample-ferryman-shrine.png",48,48,"配置物",true)
+    generatedAsset("ferry-shrine","月の社","./sample-ferryman-shrine.png",48,48,"配置物",true),
+    loadImage("./sample-ferryman-stonebridge.png"),
+    loadImage("./sample-ferryman-grove.png")
   ]);
-  const ground=groundPieces();
+  const ground=groundPieces(forest);
+  const guide=canvasAsset("ferry-guide","水先案内のナギ",96,128,ctx=>{
+    const pixels=ctx.createImageData(96,128);
+    pixels.data.set(decodeDot(pilgrim.dot));
+    for(let i=0;i<pixels.data.length;i+=4){
+      const [r,g,b]=pixels.data.subarray(i,i+3);
+      if(r>g*1.3&&b>g*.7&&b<r*.95){
+        pixels.data[i]=Math.round(r*.62);
+        pixels.data[i+1]=Math.round(g*.84+r*.22);
+        pixels.data[i+2]=Math.round(b*.83+r*.15);
+      }
+    }
+    ctx.putImageData(pixels,0,0);
+  },{category:"歩行",cols:4,rows:4,indexed:true});
   const assets=[
-    cover, shadow, pilotFace, keeperFace,
+    cover, shadow, pilotFace, keeperFace, guide,
     ...ground.map(piece=>piece.asset),
     cottage, shrine,
     ...[[0,"dock","桟橋"],[32,"boat","渡し舟"]].map(([left,id,name])=>
       canvasAsset("ferry-"+id,name,32,40,ctx=>ctx.drawImage(landing,left,0,32,40,0,0,32,40),
         {category:"配置物",indexed:true})),
-    bridgeAsset("ferry-bridge",48),bridgeAsset("ferry-bridge-end",16),
-    ...[48,16].map(w=>canvasAsset("ferry-rail-"+w,"石橋の手前の欄干",w,5,ctx=>{
-      const p=painter(ctx);
-      p(0,1,w,4,"#5b5c61");
-      for(let x=0;x<w;x+=8){
-        p(x,0,7,2,"#b2a894");
-        p(x,3,1,2,"#3f4448");
-      }
-    },{category:"配置物",indexed:true})),
+    ...bridgeAssets(stoneBridge),
     ...await vegetationAssets(),
     canvasAsset("ferry-lamp","道しるべの灯",16,16,ctx=>{
       const p=painter(ctx);
@@ -328,7 +321,7 @@ export async function ferrymanSample(project) {
   project.map=map;
   project.events=[];
   project.world={...project.world,
-    maps:[{id:"main",name:"月影の渡し場",chapter:1,map,spriteWidth:16,spriteHeight:24,background:"",foreground:"",battle:"ferry-cover",portals:[],mobs:[],stamps:[...ground.map(piece=>piece.stamp),...landingLayout.map(([x,y,asset])=>({x,y,layer:"object",asset})),...[[15,48],[18,48],[21,16]].map(([x,w])=>({x,y:10,layer:"front",asset:"ferry-rail-"+w}))]}],
+    maps:[{id:"main",name:"月影の渡し場",chapter:1,map,spriteWidth:16,spriteHeight:24,background:"",foreground:"",battle:"ferry-cover",portals:[],mobs:[],stamps:[...ground.map(piece=>piece.stamp),...landingLayout.map(([x,y,asset])=>({x,y,layer:"object",asset})),...bridgeParts.map(([name,,,x])=>({x,y:11,layer:"front",asset:"ferry-front-"+name}))]}],
     title:"ferry-cover", ending:"ferry-cover", battle:"ferry-cover",
     start:{x:11,y:10}, showGrid:false,showCollision:false,showMarkers:true,
     facingInteraction:true,fadeMs:150,combatAnimMs:200,uiSkin:"royal"};
@@ -339,10 +332,24 @@ export async function ferrymanSample(project) {
     items:[{name:"月露のしずく",heal:18,price:0}],
     formations:[],quests:[],jobs:[],startPartyCount:1,standardMenu:true,
     eventRules:[
-      event(11,9,"舟守","灯りが消えた。東の社へ。\n橋の影を払っておくれ。",{asset:"ferry-keeper",speakerActor:1,faceIndex:0,flag:"ferry_departed",rewardItem:0,rewardCount:1}),
-      event(15,11,"石灯籠","この灯りは、\n帰る岸を示すためにある。",{dialogMode:"text"}),
-      event(22,9,"水鏡の影","……帰る岸など、もうない。", {enemy:0,flag:"ferry_shadow",requires:"ferry_departed",asset:"ferry-shadow"}),
-      event(23,6,"月の社","社に火が戻った。\n川向こうで、舟の鈴が鳴る。",{requires:"ferry_shadow",flag:"ferry_dawn",effect:"ending",dialogMode:"text"})
+      event(11,9,"舟守",`船が戻らなくなったのは、
+橋の灯りが消えた晩からだ。
+まず川岸の石灯籠を頼む。
+そこに月の火を残してある。`,{asset:"ferry-keeper",solid:true,speakerActor:1,faceIndex:0,flag:"ferry_departed",rewardItem:0,rewardCount:1}),
+      event(8,14,"水先案内のナギ",`川音を聞いてみて。
+橋の下だけ、音がしないの。
+石灯籠の火をかざすと、
+川が隠した姿が見えるよ。`,{asset:"ferry-guide",solid:true,dialogMode:"text"}),
+      event(13,9,"古い道標","東へ行けば月の社。 西の小屋は舟守の家。",{dialogMode:"text"}),
+      event(13,11,"石灯籠",`石の奥に青い火がともる。
+橋の向こうから声がした。
+『その灯りを持って来い』`,{requires:"ferry_departed",flag:"ferry_signal",dialogMode:"text"}),
+      event(22,9,"水鏡の影","……帰る岸など、もうない。",{enemy:0,flag:"ferry_shadow",requires:"ferry_signal",asset:"ferry-shadow",solid:true,displayWidth:32,displayHeight:48}),
+      event(25,9,"対岸の札","段差の先に月の社。 灯を供えて渡し舟を迎えよ。",{dialogMode:"text"}),
+      event(23,6,"月の社",`月の火が社に戻った。
+橋の下に波の音が帰ってくる。
+舟の鈴が一度鳴った。
+今夜も、帰る岸がある。`,{requires:"ferry_shadow",flag:"ferry_dawn",effect:"ending",dialogMode:"text"})
     ]};
   return project;
 }

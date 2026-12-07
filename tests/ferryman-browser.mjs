@@ -42,7 +42,7 @@ try {
  await shot("studio4-ferryman-title");
  await press("z");
  await shot("studio4-ferryman-field");
- const goals=["ferry_departed","ferry_shadow","ferry_dawn"];
+ const goals=["ferry_departed","ferry_signal","ferry_shadow","ferry_dawn"];
  let battle=false, dialogue=false, saved=false;
  for(let i=0;i<120;i++){
   const state=await read();

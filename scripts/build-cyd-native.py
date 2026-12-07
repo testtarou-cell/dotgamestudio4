@@ -1,6 +1,8 @@
 """Build a one-map CYD native preview from a verified Studio dotGP."""
 from pathlib import Path
 import argparse
+import json
+import os
 import struct
 import zlib
 
@@ -28,7 +30,72 @@ def encode_foreground(pixels):
     return struct.pack(f"<{HEIGHT + 1}H", *offsets) + runs
 
 
-def build(source):
+def encode_adventure(project, asset_index, image_index, images, font_path):
+    from PIL import Image, ImageDraw, ImageFont
+
+    width, height = 256, 192
+    world, rpg = project["world"], project["rpg"]
+    game_map = world["maps"][0]["id"]
+    font = ImageFont.truetype(str(font_path), 14)
+    large = ImageFont.truetype(str(font_path), 22)
+
+    def draw_label(draw, text, x, y, face, color):
+        draw.text((x, y), text, font=face, fill=color, stroke_width=0)
+
+    cover = Image.new("RGB", (width, height), "#111c2b")
+    cover_id = asset_index.get(world.get("title"))
+    if cover_id is not None:
+        w, h, _, _, offset, length = struct.unpack_from("<HHHHII", image_index, 4 + cover_id * 16)
+        colors = [(c >> 11 << 3, (c >> 5 & 63) << 2, (c & 31) << 3, a)
+                  for c, a in struct.iter_unpack("<HB", images[offset:offset + length])]
+        art = Image.new("RGBA", (w, h))
+        art.putdata(colors)
+        art = art.resize((width, height), Image.Resampling.NEAREST)
+        cover.paste(art, mask=art.getchannel("A"))
+    draw = ImageDraw.Draw(cover)
+    draw.rectangle((10, 14, 246, 51), fill="#101e2c", outline="#bca777")
+    draw_label(draw, project["name"][:10], 19, 19, large, "#fff2b8")
+    draw.rectangle((25, 147, 230, 178), fill="#101e2c", outline="#bca777")
+    draw_label(draw, "A / START  はじめる", 62, 153, font, "#fff2b8")
+    title = b"".join(struct.pack("<H", (r >> 3) << 11 | (g >> 2) << 5 | (b >> 3))
+                     for r, g, b in cover.getdata())
+
+    allowed = [e for e in project.get("events", []) + rpg.get("eventRules", [])
+               if (e.get("map") or "main") == game_map and e.get("text")]
+    if len(allowed) > 24:
+        raise ValueError("Native adventure supports up to 24 text events")
+    flags = {flag: 1 << i for i, flag in enumerate(
+        sorted({e[key] for e in allowed for key in ("flag", "requires") if e.get(key)})
+    )}
+    if len(flags) > 32:
+        raise ValueError("Native adventure supports up to 32 story flags")
+    events = bytearray()
+    panels = bytearray()
+    for event in allowed:
+        text = event["text"]
+        lines = [line[i:i + 16] for line in text.splitlines() for i in range(0, len(line), 16)]
+        if not lines:
+            lines = [""]
+        pages = [lines[i:i + 3] for i in range(0, len(lines), 3)]
+        if len(panels) // 1920 + len(pages) > 96:
+            raise ValueError("Native adventure supports up to 96 dialogue pages")
+        enemy = event.get("enemy", -1)
+        hp = 0 if enemy < 0 else min(255, max(1, int(rpg["enemies"][enemy].get("hp", 1))))
+        events.extend(struct.pack("<BBBBIIBB", event["x"], event["y"], hp,
+                                  int(event.get("effect") == "ending"),
+                                  flags.get(event.get("requires"), 0), flags.get(event.get("flag"), 0),
+                                  len(panels) // 1920, len(pages)))
+        for page in pages:
+            box = Image.new("1", (240, 64))
+            painter = ImageDraw.Draw(box)
+            draw_label(painter, event.get("speaker", "")[:16], 8, 1, font, 1)
+            for row, line in enumerate(page):
+                draw_label(painter, line, 8, 17 + row * 15, font, 1)
+            panels.extend(box.tobytes())
+    return struct.pack("<BBH", len(allowed), min(255, max(1, int(rpg["actors"][0].get("atk", 1)))), 0) + title + events + panels
+
+
+def build(source, font_path=None):
     magic, total, count = struct.unpack_from("<4sII", source)
     if magic != b"R3P1" or total != len(source) or not 1 <= count <= 16:
         raise ValueError("Invalid dotGP header")
@@ -95,8 +162,14 @@ def build(source):
     if leader is None or len(blob) > 100000:
         raise ValueError("Missing protagonist or sprite memory budget exceeded")
 
-    payload = mask + b"".join(table) + blob + foreground + background
-    return HEADER.pack(b"S4N1", HEADER.size + len(payload), zlib.crc32(payload),
+    adventure = b""
+    if font_path is not None:
+        project = json.loads(parts[b"PROJ"])
+        asset_index = {a["id"]: i for i, a in enumerate(project["rpg"]["assets"])}
+        adventure = encode_adventure(project, asset_index, aidx, imag, font_path)
+        adventure += struct.pack("<I", len(adventure))
+    payload = mask + b"".join(table) + blob + adventure + foreground + background
+    return HEADER.pack(b"S4N2" if adventure else b"S4N1", HEADER.size + len(payload), zlib.crc32(payload),
                        WIDTH, HEIGHT, sx*TILE+8, sy*TILE+14, actor_count, leader,
                        len(foreground)) + payload
 
@@ -105,7 +178,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--adventure", action="store_true", help="Include title and RPG events")
+    parser.add_argument("--font", type=Path,
+                        default=Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts/meiryo.ttc")
     args = parser.parse_args()
-    result = build(args.source.read_bytes())
+    result = build(args.source.read_bytes(), args.font if args.adventure else None)
     args.output.write_bytes(result)
     print(f"{args.output}: {len(result):,} bytes")
