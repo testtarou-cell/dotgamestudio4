@@ -357,8 +357,9 @@ $('ferryman').onclick=async()=>{
   demo.screens.title=[{...node('text',9,12,165,22,demo.name),size:17,color:'#ffe4a9'},...titleNodes({x:9,y:105,w:96})];
   demo.screens.menu=standardMenuNodes();
   demo.screens.dialog=[{...node('panel',3,106,234,51),color:'#0c2339',border:'#d6ac68',skin:'gold'},
-   {...node('text',11,110,216,14,'{speaker}'),color:'#ffdb91',size:10},
-   {...node('text',11,125,216,29,'{dialog}'),color:'#f3efd6',size:10}];
+   {...node('image',8,111,39,39),binding:'portrait'},
+   {...node('text',52,110,176,14,'{speaker}'),color:'#ffdb91',size:10},
+   {...node('text',52,125,176,29,'{dialog}'),color:'#f3efd6',size:10}];
   demo.screens.ending=[{...node('panel',4,123,232,33),color:'#14243a',skin:'gold'},
    {...node('text',12,128,215,21,'次の灯りは、あなたの手に。'),color:'#ffe4a9',size:12}];
   captureRecovery('switch');checkpoint();p=demo;previewBattleMap='';playing=false;

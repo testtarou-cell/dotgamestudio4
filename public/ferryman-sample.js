@@ -14,6 +14,28 @@ const road = (x, y) => y >= 9 && y <= 10 || x === 11 && y >= 10 && y <= 14 || x 
 const woods = (x,y) => x < 3 || x > 26 || y < 3 || y > 16;
 const cell = (x,y) => bridge(x,y) ? "bridge" : river(x,y) ? "water" : woods(x,y) ? "woods" : road(x,y) ? "path" : "grass";
 
+function indexedSprite(width,height,rgba) {
+  const palette=new Uint8Array(512), pixels=new Uint8Array(width*height);
+  const colors=new Map();
+  for(let i=0;i<pixels.length;i++){
+    const j=i*4;
+    if(!rgba[j+3])continue;
+    if(rgba[j+3]!==255)return encodeDot(width,height,rgba);
+    const rgb=(rgba[j]>>3)<<11 | (rgba[j+1]>>2)<<5 | rgba[j+2]>>3;
+    let index=colors.get(rgb);
+    if(index===undefined){
+      if(colors.size===255)return encodeDot(width,height,rgba);
+      index=colors.size+1;
+      colors.set(rgb,index);
+      palette[index*2]=rgb&255;
+      palette[index*2+1]=rgb>>8;
+    }
+    pixels[i]=index;
+  }
+  const b64=bytes=>btoa(String.fromCharCode(...bytes));
+  return {format:"SDOT1",width,height,encoding:"indexed8",palette:b64(palette),pixels:b64(pixels),transparent:0};
+}
+
 function canvasAsset(id, name, width, height, paint, options={}) {
   const surface = document.createElement("canvas");
   surface.width = width;
@@ -21,8 +43,10 @@ function canvasAsset(id, name, width, height, paint, options={}) {
   const ctx = surface.getContext("2d", {willReadFrequently:true});
   ctx.imageSmoothingEnabled = false;
   paint(ctx);
-  return {id,name,category:"一枚絵",rows:1,cols:1,...options,
-    dot:encodeDot(width,height,ctx.getImageData(0,0,width,height).data)};
+  const {indexed=false,...settings}=options;
+  const rgba=ctx.getImageData(0,0,width,height).data;
+  return {id,name,category:"一枚絵",rows:1,cols:1,...settings,
+    dot:indexed ? indexedSprite(width,height,rgba) : encodeDot(width,height,rgba)};
 }
 
 function painter(ctx) {
@@ -39,40 +63,6 @@ function tree(p,x,y,tone) {
   }
   p(x+4,y+4,6,2,foliage[2]);p(x+6,y+3,4,1,foliage[3]);
   p(x+3,y+8,4,1,foliage[2]);p(x+11,y+6,3,1,foliage[2]);
-}
-
-function hut(p,x,y) {
-  // 48×46 pixels, three tiles wide. The steps meet the walkable road.
-  const ink="#192637", dark="#303541", shadow="#473c44";
-  p(x+1,y+37,46,7,"#173137");
-  p(x+5,y+24,38,16,ink);
-  p(x+7,y+24,34,15,"#86664c");
-  for(let i=0;i<4;i++)p(x+7,y+25+i*4,34,1,"#534c43");
-  for(const dx of [7,38]){p(x+dx,y+23,3,16,"#423846");p(x+dx,y+25,1,13,"#ba8c55");}
-  for(let row=0;row<21;row++){
-    const inset=Math.max(0,12-Math.floor(row*0.70));
-    const yy=y+2+row, ww=48-2*inset;
-    p(x+inset,yy,ww,1,ink);
-    if(ww<3)continue;
-    p(x+inset+1,yy,ww-2,1,row%4===0?"#98706d":row%4===3?"#463a51":"#625067");
-    for(let ridge=inset+4+(row>>2)%2;ridge<48-inset-2;ridge+=6)
-      p(x+ridge,yy,1,1,row%4===1?"#876477":"#514560");
-    if(row<17)p(x+inset+2,yy,1,1,"#b38d81");
-  }
-  p(x+18,y+1,12,2,"#ce9d80");p(x+14,y+3,20,2,"#886879");
-  p(x+1,y+23,46,3,dark);p(x+2,y+24,44,1,"#bf8c70");
-  p(x+18,y+27,12,13,shadow);
-  p(x+20,y+28,8,12,"#1f2936");
-  p(x+21,y+29,5,10,"#514350");p(x+24,y+34,1,2,"#edbe7a");
-  for (const dx of [10,32]){
-    p(x+dx,y+28,6,7,ink);p(x+dx+1,y+29,4,5,"#e7a85f");
-    p(x+dx+1,y+29,2,3,"#ffe2a0");p(x+dx+3,y+29,1,5,"#895e52");
-    p(x+dx+1,y+31,4,1,"#a16c50");
-  }
-  p(x+17,y+40,14,2,"#a58a73");p(x+15,y+42,18,2,"#707879");
-  p(x+34,y+37,6,4,"#654d4a");p(x+35,y+37,4,1,"#c5946d");
-  p(x+13,y+23,3,6,"#ac7754");p(x+12,y+27,5,5,"#7e5d49");
-  p(x+13,y+28,3,3,"#ffce78");p(x+14,y+29,1,1,"#fff1af");
 }
 
 function shrine(p,x,y) {
@@ -160,7 +150,7 @@ function mapPaint(ctx) {
     }
     if(kind==="water"&&n%5===0){p(X+2,Y+8,9,1,"#56919a");p(X+6,Y+9,4,1,"#39778c");}
   }
-  hut(p, 9*T, 6*T-1);
+  p(8*T+3,8*T+7,61,5,"#193437");
   // The grass is broken up with hand-placed copses and shoreline details.
   for(const [x,y,tone] of [[6,7,1],[7,7,0],[7,12,1],[8,13,0],[12,13,1],
     [14,6,0],[14,12,0],[24,7,1],[25,11,1],[24,12,0],[21,13,1],[23,14,0]]){
@@ -193,72 +183,38 @@ function mapPaint(ctx) {
   shrine(p, 23*T-8, 4*T+2);
 }
 
-// Four directions, four walk poses, at the engine's native 24×32 pixels.
-function sprites(role) {
-  const keeper=role==="keeper";
-  return (ctx) => {
-    const p=painter(ctx);
-    for(let dir=0;dir<4;dir++)for(let frame=0;frame<4;frame++){
-      const x=frame*24,y=dir*32,step=[0,2,0,-2][frame];
-      const put=(dx,dy,w,h,c)=>p(x+dx,y+dy,w,h,c);
-      const ink="#20223a", light=keeper?"#9fc5a0":"#d69161";
-      const cloth=keeper?"#4d867b":"#92526b", shade=keeper?"#315461":"#563c60";
-      const skin=keeper?"#e3b48d":"#f4c3a0";
-      const profile=dir===1||dir===2, back=dir===3;
-      const face=dir===1?8:dir===2?12:10;
-      put(5,28,14,3,"#173237");put(7,29,10,2,"#112b33");
-      put(8,23,4,5+step,ink);put(13,23,4,5-step,ink);
-      put(8,26+step,4,2,"#977459");put(13,26-step,4,2,"#77584a");
-      put(6,14,13,11,ink);put(5,16,14,7,ink);put(7,23,11,3,ink);
-      put(7,15,11,9,cloth);put(6,17,4,5,cloth);put(16,17,2,6,shade);
-      put(9,16,5,6,light);put(8,22,8,2,shade);
-      if(back){put(9,16,7,6,ink);put(10,17,5,4,"#a97951");put(12,17,1,4,"#e3b377");}
-      else {put(8,20,9,2,"#54404a");put(12,20,2,2,"#eaba73");}
-      put(7,5,11,10,ink);put(8,4,9,2,ink);put(8,6,9,8,cloth);
-      put(9,5,7,2,light);put(16,7,1,4,shade);
-      if(!back){
-        put(face-1,9,profile?5:6,5,skin);
-        put(face+(dir===2?2:0),10,1,1,ink);
-        if(!profile)put(face+3,10,1,1,ink);
-        put(face,13,4,1,keeper?"#d1cbc0":"#bd7c73");
-      }
-      if(keeper){
-        // A broad reed hat and folded green coat identify the ferryman.
-        put(6,5,14,2,"#5e5447");put(4,7,17,2,ink);
-        put(5,6,15,2,"#a49063");put(8,5,9,1,"#e0b982");
-        put(7,13,4,2,"#d1cbc0");put(17,18,2,9,"#9a7854");
-      } else {
-        // A scarf, side satchel and lit lantern identify the player.
-        put(8,14,8,2,"#cf775a");put(6,15,3,3,"#ab5962");
-        const lx=dir===1?3:18, ly=19+step;
-        put(lx,ly-1,3,1,"#d3a166");put(lx-1,ly,5,5,"#594350");
-        put(lx,ly+1,3,3,"#f7b85b");put(lx+1,ly+1,1,2,"#fff0a1");
-      }
-    }
-  };
-}
-
-async function generatedAsset(id,name,file,w,h,category) {
+async function loadImage(file) {
   const img=new Image();
   img.src=new URL(file,import.meta.url);
   await img.decode();
-  return canvasAsset(id,name,w,h,ctx=>ctx.drawImage(img,0,0,w,h),{category});
+  return img;
+}
+
+async function generatedAsset(id,name,file,w,h,category,indexed=false) {
+  const img=await loadImage(file);
+  return canvasAsset(id,name,w,h,ctx=>ctx.drawImage(img,0,0,w,h),{category,indexed});
 }
 
 export async function ferrymanSample(project) {
-  const [cover, shadow] = await Promise.all([
+  const [cover, shadow, pilgrim, keeper, cottage, pilotFace, keeperFace] = await Promise.all([
     generatedAsset("ferry-cover","月灯りの渡し守・表紙","./sample-ferryman.webp",240,160,"一枚絵"),
-    generatedAsset("ferry-shadow","水鏡の影","./sample-ferryman-shadow.webp",48,48,"敵")
+    generatedAsset("ferry-shadow","水鏡の影","./sample-ferryman-shadow.webp",48,48,"敵"),
+    generatedAsset("ferry-pilot","ツキ・歩行","./sample-ferryman-walk.png",96,128,"歩行",true),
+    generatedAsset("ferry-keeper","舟守・歩行","./sample-ferryman-keeper.png",96,128,"歩行",true),
+    generatedAsset("ferry-cottage","舟守の小屋","./sample-ferryman-cottage.png",62,50,"配置物",true),
+    generatedAsset("ferry-pilot-face","ツキ・顔","./sample-ferryman-pilot-face.png",40,40,"顔",true),
+    generatedAsset("ferry-keeper-face","舟守・顔","./sample-ferryman-keeper-face.png",40,40,"顔",true)
   ]);
   const assets=[
-    cover, shadow,
+    cover, shadow, pilotFace, keeperFace,
     canvasAsset("ferry-field","渡し場・夜",W*T,H*T,mapPaint),
-    canvasAsset("ferry-pilot","ツキ・歩行",96,128,sprites("pilgrim"),{cols:4,rows:4,category:"歩行"}),
-    canvasAsset("ferry-keeper","舟守・歩行",96,128,sprites("keeper"),{cols:4,rows:4,category:"歩行"}),
+    cottage,
+    {...pilgrim,cols:4,rows:4},
+    {...keeper,cols:4,rows:4},
   ];
   const tiles=Array.from({length:W*H},(_,i)=>{
     const x=i%W,y=i/W|0,k=cell(x,y);
-    return k==="woods"||k==="water"||x>=9&&x<=11&&y>=6&&y<=8?2:1;
+    return k==="woods"||k==="water"||x>=8&&x<=11&&y>=6&&y<=8?2:1;
   });
   for(const [x,y] of [[6,7],[7,7],[7,12],[8,13],[12,13],[14,6],[14,12],[24,7],[25,11],[24,12],[21,13],[23,14]])tiles[y*W+x]=2;
   const map={w:W,h:H,tiles};
@@ -267,17 +223,18 @@ export async function ferrymanSample(project) {
   project.map=map;
   project.events=[];
   project.world={...project.world,
-    maps:[{id:"main",name:"月影の渡し場",chapter:1,map,background:"ferry-field",foreground:"",battle:"ferry-cover",portals:[],mobs:[]}],
+    maps:[{id:"main",name:"月影の渡し場",chapter:1,map,background:"ferry-field",foreground:"",battle:"ferry-cover",portals:[],mobs:[],stamps:[{x:8,y:8,layer:"object",asset:"ferry-cottage"}]}],
     title:"ferry-cover", ending:"ferry-cover", battle:"ferry-cover",
     start:{x:11,y:10}, showGrid:false,showCollision:false,showMarkers:true,
     facingInteraction:true,fadeMs:150,combatAnimMs:200,uiSkin:"royal"};
   project.rpg={...project.rpg,assets,
-    actors:[{name:"ツキ",hp:32,mp:8,atk:12,def:4,asset:"ferry-pilot"}],
+    actors:[{name:"ツキ",hp:32,mp:8,atk:12,def:4,asset:"ferry-pilot",portrait:"ferry-pilot-face"},
+      {name:"舟守",hp:25,mp:0,atk:7,def:3,asset:"ferry-keeper",portrait:"ferry-keeper-face"}],
     enemies:[{name:"水鏡の影",hp:27,atk:7,def:2,xp:6,gold:4,asset:"ferry-shadow"}],
     items:[{name:"月露のしずく",heal:18,price:0}],
     formations:[],quests:[],jobs:[],startPartyCount:1,standardMenu:true,
     eventRules:[
-      event(11,9,"舟守","灯りが消えた。東の社へ。\n橋の影を払っておくれ。",{asset:"ferry-keeper",flag:"ferry_departed",rewardItem:0,rewardCount:1}),
+      event(11,9,"舟守","灯りが消えた。東の社へ。\n橋の影を払っておくれ。",{asset:"ferry-keeper",speakerActor:1,faceIndex:0,flag:"ferry_departed",rewardItem:0,rewardCount:1}),
       event(15,11,"石灯籠","この灯りは、\n帰る岸を示すためにある。",{dialogMode:"text"}),
       event(22,9,"水鏡の影","……帰る岸など、もうない。", {enemy:0,flag:"ferry_shadow",requires:"ferry_departed",asset:"ferry-shadow"}),
       event(23,6,"月の社","社に火が戻った。\n川向こうで、舟の鈴が鳴る。",{requires:"ferry_shadow",flag:"ferry_dawn",effect:"ending",dialogMode:"text"})

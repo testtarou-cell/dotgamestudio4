@@ -106,6 +106,7 @@ static bool sample_target(int px, int py, int32_t *x, int32_t *y)
         if (!cyd_lcd_row(NULL, line, row, 320))
             return false;
     }
+    if (!cyd_lcd_flush()) return false;
     int32_t discard_x, discard_y;
     for (unsigned i = 0; i < 500; ++i) {
         if (!touch_raw(&discard_x, &discard_y))

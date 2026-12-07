@@ -15,6 +15,20 @@ try {
  await page.locator("#ferryman").click();
  await page.waitForFunction(()=>/短編見本/.test(document.querySelector("#status").textContent));
  assert.match(await page.locator("#status").textContent(),/読み込みました/);
+ await page.locator("#cydExport").click();
+ const dialog=page.locator("dialog[open]");
+ await dialog.locator('input[type="text"]').fill("ferryman");
+ const downloadEvent=page.waitForEvent("download");
+ await dialog.getByRole("button",{name:"実機SD検査用 dotGP をダウンロード"}).click();
+ const download=await downloadEvent;
+ assert.equal(download.suggestedFilename(),"ferryman.dotgp");
+ const bytes=await readFile(await download.path());
+ assert.equal(bytes.subarray(0,4).toString(),"R3P1");
+ assert.ok(bytes.includes(Buffer.from("LAYR"))&&bytes.includes(Buffer.from("ACTR")));
+ if(process.env.STUDIO4_SCREENSHOTS) await download.saveAs(process.env.STUDIO4_SCREENSHOTS+"/ferryman.dotgp");
+ console.log("Ferryman dotGP:",bytes.length,"bytes");
+ await page.keyboard.press("Escape");
+
  const read=()=>page.evaluate(()=>window.__campaignProbe());
  const press=async key=>{
   await page.keyboard.press(key);

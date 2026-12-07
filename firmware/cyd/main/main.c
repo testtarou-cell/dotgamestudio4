@@ -39,7 +39,7 @@ static int draw_motion(const s3_package*p,FILE*f,s3_portal_scene*scene,s3_displa
  for(;;){
   int pending=s3_motion_sample(&motion,motion_ms(),&view,&frame);if(pending<0)return 0;
   *leader=frame;
-  int ok=s3_actor_frame(p,file_read,f,&view,mode,scene->actors,scene->count,&render_buffer,cyd_lcd_row,NULL);
+  int ok=s3_actor_frame(p,file_read,f,&view,mode,scene->actors,scene->count,&render_buffer,cyd_lcd_row,NULL)&&cyd_lcd_flush();
   *leader=dest;
   if(!ok)return 0;
   if(!pending)break;
@@ -115,7 +115,7 @@ void app_main(void){
     unsigned moved=s3_map_walk_step(&pkg,file_read,f,&scene->pos,&scene->actors[scene->leader],input);
     printf("STUDIO3_WALK %u %u moved=%u\n",(unsigned)scene->pos.px,(unsigned)scene->pos.py,moved);if(moved){if(!draw_motion(&pkg,f,scene,mode,&from,&before,&anim,input,moved)){puts("STUDIO3_LCD_DRAW_FAILED");break;}puts("STUDIO3_MOTION_TRANSFER_OK (physical visibility not verified)");continue;}int changed=s3_walk_anim_frame(&anim,&scene->actors[scene->leader],input,0);if(!changed)continue;
    }
-   if(!s3_actor_frame(&pkg,file_read,f,&scene->pos,mode,scene->actors,scene->count,&render_buffer,cyd_lcd_row,NULL)){puts("STUDIO3_LCD_DRAW_FAILED");break;}
+   if(!s3_actor_frame(&pkg,file_read,f,&scene->pos,mode,scene->actors,scene->count,&render_buffer,cyd_lcd_row,NULL)||!cyd_lcd_flush()){puts("STUDIO3_LCD_DRAW_FAILED");break;}
    puts("STUDIO3_LCD_TRANSFER_OK (physical visibility not verified)");
   }
   cyd_lcd_close();
