@@ -33,9 +33,10 @@ export function ferrymanTown(makeAsset,paint){
   const mat=(x,y)=>x>=5&&x<=6&&y>=4&&y<=6;
   function grass(p,variant){
     p(0,0,16,16,["#3d593e","#435d42","#374e3c"][variant]);
-    for(let j=0;j<11;j++){
+    for(let j=0;j<19;j++){
       const x=seed(j,variant)%15,y=seed(variant,j)%15;
       p(x,y,2,1,j%3?"#4c6946":"#2d4938");
+      if(j%4===0)p(x,y+1,1,1,"#556b46");
     }
   }
   function stone(p,x,y,w,h,n){
@@ -47,7 +48,10 @@ export function ferrymanTown(makeAsset,paint){
     const on=(x,y)=>(x>=4&&x<12&&y>=4&&y<12)||(mask&1&&x>=4&&x<12&&y<8)||
       (mask&2&&y>=4&&y<12&&x>=8)||(mask&4&&x>=4&&x<12&&y>=8)||(mask&8&&y>=4&&y<12&&x<8);
     for(let y=0;y<16;y+=4)for(let x=0;x<16;x+=4)
-      if(on(x+2,y+2))stone(p,x,y,4,4,seed(x,y));
+      if(on(x+2,y+2)){
+        p(x,y,4,4,"#6c715f");
+        stone(p,x+(y%8?0:1),y,4-(y%8?0:1),3+(x+y)%2,seed(x,y));
+      }
   }
   function river(p,mask,variant){
     p(0,0,16,16,["#1b3658","#1d4064","#224869"][variant]);
