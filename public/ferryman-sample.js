@@ -65,23 +65,17 @@ function tree(p,x,y,tone) {
   p(x+3,y+8,4,1,foliage[2]);p(x+11,y+6,3,1,foliage[2]);
 }
 
-function shrine(p,x,y) {
-  const ink="#253746";
-  p(x,y+26,31,5,"#1c363d");
-  p(x+2,y+25,27,3,"#51818b");p(x+4,y+23,23,3,"#71959a");
-  p(x+5,y+13,21,10,ink);p(x+6,y+13,2,10,"#96a7a0");p(x+23,y+13,2,10,"#617f83");
-  p(x+9,y+14,13,8,"#314457");
-  p(x+14,y+14,3,7,"#8a64b2");p(x+15,y+15,1,4,"#e5c1fb");
-  for(let row=0;row<11;row++){
-    let left=11-row,right=19+row;
-    if(row>8){left=1;right=30;}
-    p(x+left,y+row,right-left,1,row%4===0?"#a7ad99":row%2?"#485f66":"#667c7e");
-  }
-  p(x+1,y+11,29,2,ink);p(x+2,y+11,27,1,"#b3b79d");
-  p(x+4,y+10,5,1,"#789761");p(x+20,y+9,6,1,"#9ea779");
-  p(x+3,y+18,1,4,"#ce9a66");p(x+2,y+16,3,3,"#ffca73");
-  p(x+27,y+18,1,4,"#ce9a66");p(x+26,y+16,3,3,"#ffca73");
-}
+// Stamps are authored independently from the collision and terrain layers.
+const landingLayout=[
+  [8,8,"ferry-cottage"],
+  [14,8,"ferry-landing"],
+  [12,8,"ferry-cargo"],
+  [22,5,"ferry-shrine"],
+  [13,8,"ferry-lamp"],
+  [21,11,"ferry-lamp"],
+  [23,6,"ferry-lamp"],
+  [11,12,"ferry-lamp"],
+];
 
 function groundColor(x,y) {
   const n=hash(x,y), cellX=x>>4, cellY=y>>4;
@@ -148,12 +142,9 @@ function paintLanding(p){
     const x=151+hash(i,11)%19,y=141+hash(i,31)%6;
     p(x,y,5,2,"#686354");p(x,y,4,1,"#a29573");
   }
-  crate(p,131,132,8);crate(p,137,135,7);crate(p,201,134,9);
   for(const [x,y] of [[197,138],[211,130],[223,125]]){
     p(x,y+1,7,2,"#312f31");p(x+1,y,5,2,"#937c56");p(x+3,y+1,2,1,"#554a3d");
   }
-  p(201,123,15,2,"#534536");p(202,124,1,10,"#3c3534");
-  p(214,124,1,10,"#3c3534");p(202,122,12,1,"#a07d54");
   for(let i=0;i<5;i++){
     const x=242+(hash(i,4)%20),y=134+i*2;
     p(x,y,3+(i%3)*3,1,"#4b777b");
@@ -215,13 +206,6 @@ function mapPaint(ctx) {
     const x=hash(i,5)%199+133,y=hash(7,i)%85+50;
     if(cell(x>>4,y>>4)==="grass")p(x,y,1,1,i%4===0?"#ffdf95":"#a4bc7b");
   }
-  for (const [x,y] of [[14,8],[21,11],[23,6],[11,12]]) {
-    const X=x*T+8,Y=y*T+8;
-    p(X-4,Y+4,9,2,"#234143");p(X-1,Y-3,2,9,"#8a6653");
-    p(X-4,Y-7,8,5,"#826c48");p(X-2,Y-6,4,3,"#f5c66c");
-    p(X-1,Y-6,2,1,"#fff0ad");
-  }
-  shrine(p, 23*T-8, 4*T+2);
   bakeNightLight(ctx);
 }
 
@@ -238,7 +222,7 @@ async function generatedAsset(id,name,file,w,h,category,indexed=false) {
 }
 
 export async function ferrymanSample(project) {
-  const [cover, shadow, pilgrim, keeper, cottage, pilotFace, keeperFace, landing] = await Promise.all([
+  const [cover, shadow, pilgrim, keeper, cottage, pilotFace, keeperFace, landing, shrine] = await Promise.all([
     generatedAsset("ferry-cover","月灯りの渡し守・表紙","./sample-ferryman.webp",240,160,"一枚絵"),
     generatedAsset("ferry-shadow","水鏡の影","./sample-ferryman-shadow.webp",48,48,"敵"),
     generatedAsset("ferry-pilot","ツキ・歩行","./sample-ferryman-walk.png",96,128,"歩行",true),
@@ -246,12 +230,26 @@ export async function ferrymanSample(project) {
     generatedAsset("ferry-cottage","舟守の小屋","./sample-ferryman-cottage.png",62,50,"配置物",true),
     generatedAsset("ferry-pilot-face","ツキ・顔","./sample-ferryman-pilot-face.png",40,40,"顔",true),
     generatedAsset("ferry-keeper-face","舟守・顔","./sample-ferryman-keeper-face.png",40,40,"顔",true),
-    generatedAsset("ferry-landing","桟橋と渡し舟","./sample-ferryman-landing.png",64,40,"配置物",true)
+    generatedAsset("ferry-landing","桟橋と渡し舟","./sample-ferryman-landing.png",64,40,"配置物",true),
+    generatedAsset("ferry-shrine","月の社","./sample-ferryman-shrine.png",48,48,"配置物",true)
   ]);
   const assets=[
     cover, shadow, pilotFace, keeperFace,
     canvasAsset("ferry-field","渡し場・夜",W*T,H*T,mapPaint),
-    cottage, landing,
+    cottage, landing, shrine,
+    canvasAsset("ferry-lamp","道しるべの灯",16,16,ctx=>{
+      const p=painter(ctx);
+      p(3,14,9,2,"#234143");p(7,7,2,8,"#8a6653");
+      p(4,4,8,6,"#826c48");p(5,5,5,4,"#f5c66c");
+      p(6,5,2,2,"#fff0ad");p(4,3,8,1,"#635c4b");
+    },{category:"配置物",indexed:true}),
+    canvasAsset("ferry-cargo","舟守の荷箱と作業台",28,22,ctx=>{
+      const p=painter(ctx);
+      crate(p,8,12,9);crate(p,18,14,7);
+      p(8,4,16,2,"#534536");p(9,6,2,9,"#3c3534");
+      p(22,6,2,8,"#3c3534");p(8,3,16,1,"#a07d54");
+      p(12,1,6,2,"#d4aa6a");
+    },{category:"配置物",indexed:true}),
     {...pilgrim,cols:4,rows:4},
     {...keeper,cols:4,rows:4},
   ];
@@ -260,14 +258,15 @@ export async function ferrymanSample(project) {
     return k==="woods"||k==="water"||x>=8&&x<=11&&y>=6&&y<=8?2:1;
   });
   for(const [x,y] of [[6,7],[7,7],[7,12],[8,13],[12,13],[14,6],[14,12],[24,7],[25,11],[24,12],[21,13],[23,14]])tiles[y*W+x]=2;
+  for (const [x,y] of [[12,8],[22,4],[23,4],[24,4],[22,5],[23,5],[24,5]])
+    tiles[y*W+x]=2;
   const map={w:W,h:H,tiles};
   const event=(x,y,speaker,text,more={})=>({map:"main",x,y,speaker,text,enemy:-1,...more});
   project.name="月灯りの渡し守";
   project.map=map;
   project.events=[];
   project.world={...project.world,
-    maps:[{id:"main",name:"月影の渡し場",chapter:1,map,background:"ferry-field",foreground:"",battle:"ferry-cover",portals:[],mobs:[],stamps:[{x:8,y:8,layer:"object",asset:"ferry-cottage"},
-      {x:14,y:8,layer:"object",asset:"ferry-landing"}]}],
+    maps:[{id:"main",name:"月影の渡し場",chapter:1,map,background:"ferry-field",foreground:"",battle:"ferry-cover",portals:[],mobs:[],stamps:landingLayout.map(([x,y,asset])=>({x,y,layer:"object",asset}))}],
     title:"ferry-cover", ending:"ferry-cover", battle:"ferry-cover",
     start:{x:11,y:10}, showGrid:false,showCollision:false,showMarkers:true,
     facingInteraction:true,fadeMs:150,combatAnimMs:200,uiSkin:"royal"};

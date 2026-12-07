@@ -10,7 +10,9 @@ WIDTH, HEIGHT, TILE = 480, 320, 16
 MASK_BYTES = (WIDTH // TILE) * (HEIGHT // TILE) * 32
 
 
-def build(source):
+def build(source, actor_height=24):
+    if not 24 <= actor_height <= 40:
+        raise ValueError("CYD character height must be 24-40 pixels")
     magic, total, count = struct.unpack_from("<4sII", source)
     if magic != b"R3P1" or total != len(source) or not 1 <= count <= 16:
         raise ValueError("Invalid dotGP header")
@@ -63,7 +65,16 @@ def build(source):
             if leader is not None:
                 raise ValueError("Multiple protagonists")
             leader = i
-        animate = role == 0 and rows == 4 and cols in (3, 4)
+        # Scale only walking characters. Keep their foot/ground anchor fixed.
+        walking = rows == 4 and cols in (3, 4)
+        if walking:
+            new_w = max(16, (dw * actor_height + dh // 2) // dh)
+            if not 1 <= new_w <= 48:
+                raise ValueError("Scaled actor exceeds CYD width")
+            x -= (new_w - dw) // 2
+            y -= actor_height - dh
+            dw, dh = new_w, actor_height
+        animate = role == 0 and walking
         frames = range(cols*rows) if animate else (frame,)
         table.append(ACTOR.pack(x, y, depth, dw, dh, cols if animate else 1,
                                 rows if animate else 1, 0, len(blob)))
@@ -88,7 +99,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--actor-height", type=int, default=24)
     args = parser.parse_args()
-    result = build(args.source.read_bytes())
+    result = build(args.source.read_bytes(), args.actor_height)
     args.output.write_bytes(result)
     print(f"{args.output}: {len(result):,} bytes")
