@@ -42,17 +42,55 @@ function tree(p,x,y,tone) {
 }
 
 function hut(p,x,y) {
-  p(x-3,y+25,46,7,"#152d34");
-  p(x,y+9,39,18,"#49504c");p(x+2,y+11,35,14,"#786950");
-  for(let i=0;i<12;i++)p(x+(i%3),y+i,39-2*(i%3),1,
-    ["#3b3e4b","#66595b","#855f60","#b2766b"][i%4]);
-  p(x-2,y+11,43,2,"#302c37");
-  p(x+17,y+16,8,12,"#323d41");p(x+18,y+17,5,9,"#4b4444");
-  for (let dx of [5,29]){
-    p(x+dx,y+16,5,6,"#4b3e42");p(x+dx+1,y+17,3,4,"#ffd788");
-    p(x+dx+2,y+17,1,4,"#876351");p(x+dx+1,y+19,3,1,"#876351");
+  // 48×46 pixels, three tiles wide. The steps meet the walkable road.
+  const ink="#192637", dark="#303541", shadow="#473c44";
+  p(x+1,y+37,46,7,"#173137");
+  p(x+5,y+24,38,16,ink);
+  p(x+7,y+24,34,15,"#86664c");
+  for(let i=0;i<4;i++)p(x+7,y+25+i*4,34,1,"#534c43");
+  for(const dx of [7,38]){p(x+dx,y+23,3,16,"#423846");p(x+dx,y+25,1,13,"#ba8c55");}
+  for(let row=0;row<21;row++){
+    const inset=Math.max(0,12-Math.floor(row*0.70));
+    const yy=y+2+row, ww=48-2*inset;
+    p(x+inset,yy,ww,1,ink);
+    if(ww<3)continue;
+    p(x+inset+1,yy,ww-2,1,row%4===0?"#98706d":row%4===3?"#463a51":"#625067");
+    for(let ridge=inset+4+(row>>2)%2;ridge<48-inset-2;ridge+=6)
+      p(x+ridge,yy,1,1,row%4===1?"#876477":"#514560");
+    if(row<17)p(x+inset+2,yy,1,1,"#b38d81");
   }
-  p(x+17,y+28,8,2,"#ae9169");
+  p(x+18,y+1,12,2,"#ce9d80");p(x+14,y+3,20,2,"#886879");
+  p(x+1,y+23,46,3,dark);p(x+2,y+24,44,1,"#bf8c70");
+  p(x+18,y+27,12,13,shadow);
+  p(x+20,y+28,8,12,"#1f2936");
+  p(x+21,y+29,5,10,"#514350");p(x+24,y+34,1,2,"#edbe7a");
+  for (const dx of [10,32]){
+    p(x+dx,y+28,6,7,ink);p(x+dx+1,y+29,4,5,"#e7a85f");
+    p(x+dx+1,y+29,2,3,"#ffe2a0");p(x+dx+3,y+29,1,5,"#895e52");
+    p(x+dx+1,y+31,4,1,"#a16c50");
+  }
+  p(x+17,y+40,14,2,"#a58a73");p(x+15,y+42,18,2,"#707879");
+  p(x+34,y+37,6,4,"#654d4a");p(x+35,y+37,4,1,"#c5946d");
+  p(x+13,y+23,3,6,"#ac7754");p(x+12,y+27,5,5,"#7e5d49");
+  p(x+13,y+28,3,3,"#ffce78");p(x+14,y+29,1,1,"#fff1af");
+}
+
+function shrine(p,x,y) {
+  const ink="#253746";
+  p(x,y+26,31,5,"#1c363d");
+  p(x+2,y+25,27,3,"#51818b");p(x+4,y+23,23,3,"#71959a");
+  p(x+5,y+13,21,10,ink);p(x+6,y+13,2,10,"#96a7a0");p(x+23,y+13,2,10,"#617f83");
+  p(x+9,y+14,13,8,"#314457");
+  p(x+14,y+14,3,7,"#8a64b2");p(x+15,y+15,1,4,"#e5c1fb");
+  for(let row=0;row<11;row++){
+    let left=11-row,right=19+row;
+    if(row>8){left=1;right=30;}
+    p(x+left,y+row,right-left,1,row%4===0?"#a7ad99":row%2?"#485f66":"#667c7e");
+  }
+  p(x+1,y+11,29,2,ink);p(x+2,y+11,27,1,"#b3b79d");
+  p(x+4,y+10,5,1,"#789761");p(x+20,y+9,6,1,"#9ea779");
+  p(x+3,y+18,1,4,"#ce9a66");p(x+2,y+16,3,3,"#ffca73");
+  p(x+27,y+18,1,4,"#ce9a66");p(x+26,y+16,3,3,"#ffca73");
 }
 
 function mapPaint(ctx) {
@@ -91,7 +129,7 @@ function mapPaint(ctx) {
     }
     if(kind==="water"&&n%5===0){p(X+2,Y+8,9,1,"#56919a");p(X+6,Y+9,4,1,"#39778c");}
   }
-  hut(p, 9*T, 6*T);
+  hut(p, 9*T, 6*T-1);
   // The grass is broken up with hand-placed copses and shoreline details.
   for(const [x,y,tone] of [[6,7,1],[7,7,0],[7,12,1],[8,13,0],[12,13,1],
     [14,6,0],[14,12,0],[24,7,1],[25,11,1],[24,12,0],[21,13,1],[23,14,0]]){
@@ -115,25 +153,51 @@ function mapPaint(ctx) {
     p(X-4,Y-7,8,5,"#826c48");p(X-2,Y-6,4,3,"#f5c66c");
     p(X-1,Y-6,2,1,"#fff0ad");
   }
-  const x=23*T+1,y=5*T+4;
-  p(x-9,y+5,35,9,"#344b55");p(x-4,y+1,26,9,"#4c6871");
-  p(x,y-2,18,9,"#688892");p(x+7,y-7,4,8,"#9cc2b9");p(x+8,y-8,2,6,"#f4e1a2");
+  shrine(p, 23*T-8, 4*T+2);
 }
 
-function sprites(paint,tone,hood) {
+// Four directions, four walk poses, at the engine's native 24×32 pixels.
+function sprites(role) {
+  const keeper=role==="keeper";
   return (ctx) => {
     const p=painter(ctx);
-    for(let row=0;row<4;row++)for(let col=0;col<4;col++){
-      const x=col*24,y=row*32,step=[0,1,0,-1][col];
-      p(x+5,y+28,14,3,"#18313b");
-      p(x+8,y+21,3,8+step,"#2a3545");p(x+13,y+21,3,8-step,"#253143");
-      p(x+6,y+13,12,11,hood);p(x+8,y+14,7,9,tone);
-      p(x+10,y+18,4,2,"#ddae63");
-      p(x+7,y+5,10,9,hood);p(x+8,y+4,8,3,tone);
-      if(row!==3){p(x+9,y+9,6,5,"#e9b997");p(x+(row===1?9:13),y+10,1,1,"#322d45");}
-      p(x+17,y+20+step,4,5,"#a77648");p(x+18,y+21+step,2,3,"#ffe596");
+    for(let dir=0;dir<4;dir++)for(let frame=0;frame<4;frame++){
+      const x=frame*24,y=dir*32,step=[0,2,0,-2][frame];
+      const put=(dx,dy,w,h,c)=>p(x+dx,y+dy,w,h,c);
+      const ink="#20223a", light=keeper?"#9fc5a0":"#d69161";
+      const cloth=keeper?"#4d867b":"#92526b", shade=keeper?"#315461":"#563c60";
+      const skin=keeper?"#e3b48d":"#f4c3a0";
+      const profile=dir===1||dir===2, back=dir===3;
+      const face=dir===1?8:dir===2?12:10;
+      put(5,28,14,3,"#173237");put(7,29,10,2,"#112b33");
+      put(8,23,4,5+step,ink);put(13,23,4,5-step,ink);
+      put(8,26+step,4,2,"#977459");put(13,26-step,4,2,"#77584a");
+      put(6,14,13,11,ink);put(5,16,14,7,ink);put(7,23,11,3,ink);
+      put(7,15,11,9,cloth);put(6,17,4,5,cloth);put(16,17,2,6,shade);
+      put(9,16,5,6,light);put(8,22,8,2,shade);
+      if(back){put(9,16,7,6,ink);put(10,17,5,4,"#a97951");put(12,17,1,4,"#e3b377");}
+      else {put(8,20,9,2,"#54404a");put(12,20,2,2,"#eaba73");}
+      put(7,5,11,10,ink);put(8,4,9,2,ink);put(8,6,9,8,cloth);
+      put(9,5,7,2,light);put(16,7,1,4,shade);
+      if(!back){
+        put(face-1,9,profile?5:6,5,skin);
+        put(face+(dir===2?2:0),10,1,1,ink);
+        if(!profile)put(face+3,10,1,1,ink);
+        put(face,13,4,1,keeper?"#d1cbc0":"#bd7c73");
+      }
+      if(keeper){
+        // A broad reed hat and folded green coat identify the ferryman.
+        put(6,5,14,2,"#5e5447");put(4,7,17,2,ink);
+        put(5,6,15,2,"#a49063");put(8,5,9,1,"#e0b982");
+        put(7,13,4,2,"#d1cbc0");put(17,18,2,9,"#9a7854");
+      } else {
+        // A scarf, side satchel and lit lantern identify the player.
+        put(8,14,8,2,"#cf775a");put(6,15,3,3,"#ab5962");
+        const lx=dir===1?3:18, ly=19+step;
+        put(lx,ly-1,3,1,"#d3a166");put(lx-1,ly,5,5,"#594350");
+        put(lx,ly+1,3,3,"#f7b85b");put(lx+1,ly+1,1,2,"#fff0a1");
+      }
     }
-    if(paint)paint(p);
   };
 }
 
@@ -152,12 +216,12 @@ export async function ferrymanSample(project) {
   const assets=[
     cover, shadow,
     canvasAsset("ferry-field","渡し場・夜",W*T,H*T,mapPaint),
-    canvasAsset("ferry-pilot","ツキ・歩行",96,128,sprites(null,"#ad6b52","#765067"),{cols:4,rows:4,category:"歩行"}),
-    canvasAsset("ferry-keeper","舟守・歩行",96,128,sprites(null,"#507b73","#3f6269"),{cols:4,rows:4,category:"歩行"}),
+    canvasAsset("ferry-pilot","ツキ・歩行",96,128,sprites("pilgrim"),{cols:4,rows:4,category:"歩行"}),
+    canvasAsset("ferry-keeper","舟守・歩行",96,128,sprites("keeper"),{cols:4,rows:4,category:"歩行"}),
   ];
   const tiles=Array.from({length:W*H},(_,i)=>{
     const x=i%W,y=i/W|0,k=cell(x,y);
-    return k==="woods"||k==="water"||x>=9&&x<=11&&y>=6&&y<=7?2:1;
+    return k==="woods"||k==="water"||x>=9&&x<=11&&y>=6&&y<=8?2:1;
   });
   for(const [x,y] of [[6,7],[7,7],[7,12],[8,13],[12,13],[14,6],[14,12],[24,7],[25,11],[24,12],[21,13],[23,14]])tiles[y*W+x]=2;
   const map={w:W,h:H,tiles};
