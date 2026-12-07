@@ -3,6 +3,7 @@ const W=30,H=20,T=16;
 const banks=[19,19,18,18,18,18,17,17,17,18,18,19,19,20,20,20,19,19,18,18];
 const dirs=[[0,-1],[1,0],[0,1],[-1,0]];
 const key=(x,y)=>y*W+x;
+const inMap=(x,y)=>x>=0&&x<W&&y>=0&&y<H;
 const frontDoor=[9,8];
 const house=(x,y)=>x>=4&&x<=11&&y>=3&&y<=8;
 const lane=new Set();
@@ -11,16 +12,46 @@ for(let y=8;y<=10;y++)lane.add(key(9,y));
 for(let y=6;y<=11;y++)lane.add(key(23,y));
 for(let y=10;y<=15;y++)lane.add(key(8,y));
 for(const [x,y] of [[7,14],[7,15],[13,11],[24,9],[25,9],[24,10],[24,11]])lane.add(key(x,y));
+const plaza=(x,y)=>y===9&&x>=9&&x<=11||y===10&&x>=8&&x<=12;
+const paved=(x,y)=>inMap(x,y)&&(lane.has(key(x,y))||plaza(x,y)||bridge(x,y));
 const water=(x,y)=>Math.abs(x-banks[Math.max(0,Math.min(H-1,y))])<=2;
 const bridge=(x,y)=>x>=15&&x<=21&&y>=9&&y<=10;
 const seed=(x,y)=>(Math.imul(x+21,1597)^Math.imul(y+31,2837))>>>0;
-const woods=(x,y)=>x<2||x>=28||y<2||y>=18;
+// Lay out the forest masses before placing individual foreground trees.
+const woods=(x,y)=>x<2||x>=28||y<2||y>=18||
+  x<=3&&y>=2&&y<=5||x>=25&&y<=2||x>=10&&x<=13&&y>=17;
+const corners=[[0,0],[15,0],[15,15],[0,15]];
+
+function neighbours(x,y,outside){
+  let sides=0,diagonals=0;
+  for(const [i,[dx,dy]] of dirs.entries()){
+    const [ax,ay]=dirs[(i+3)%4];
+    if(outside(x+dx,y+dy))sides|=1<<i;
+    if(outside(x+dx+ax,y+dy+ay))diagonals|=1<<i;
+  }
+  return [sides,diagonals];
+}
+
+// Each 8x8 quadrant uses two edge neighbours and their shared diagonal.
+function edgeDistance(x,y,sides,diagonals){
+  const corner=y<8?(x<8?0:1):(x<8?3:2);
+  const [cx,cy]=corners[corner];
+  const a=Math.abs(x-cx),b=Math.abs(y-cy);
+  const horizontal=sides&(y<8?1:4);
+  const vertical=sides&(x<8?8:2);
+  if(horizontal&&vertical)return a<6&&b<6?6-Math.hypot(6-a,6-b):Math.min(a,b);
+  if(horizontal)return b;
+  if(vertical)return a;
+  return diagonals&(1<<corner)?Math.hypot(a,b)+1:16;
+}
 
 export function ferrymanTown(makeAsset,paint,atlas,architecture){
   const assets=new Map(),stamps=[],tiles=Array(W*H).fill(1);
   const layers=[
     {role:"ground",id:"sl-paving",name:"草地・街路・川"},
+    {role:"ground",id:"sl-paths",name:"石畳・小広場"},
     {role:"ground",id:"sl-rooms",name:"小屋の床・敷物"},
+    {role:"object",id:"sl-forest",name:"森の輪郭・樹冠"},
     {role:"object",id:"sl-buildings",name:"屋根・壁・柱・扉"},
     {role:"object",id:"sl-furnishings",name:"家具・荷場・灯り"},
     {role:"object",id:"sl-riverside",name:"木・草花・岩"},
@@ -33,7 +64,7 @@ export function ferrymanTown(makeAsset,paint,atlas,architecture){
   const mat=(x,y)=>x>=5&&x<=6&&y>=4&&y<=6;
   // Four opaque 64x64 materials, sampled on the same 16px world grid.
   const material=(ctx,col,row,u,v)=>ctx.drawImage(atlas,col*64+u*16,row*64+v*16,16,16,0,0,16,16);
-  function paving(ctx,mask,u,v){
+  function paving(ctx,mask,u,v,wide){
     const connected=dirs.filter((_,i)=>mask&(1<<i));
     for(let y=0;y<16;y++)for(let x=0;x<16;x++){
       const dx=x-7.5,dy=y-7.5;
@@ -42,26 +73,18 @@ export function ferrymanTown(makeAsset,paint,atlas,architecture){
         if(dx*vx+dy*vy>0)distance=Math.min(distance,Math.abs(dx*vy-dy*vx));
       }
       const edge=(x===0||x===15||y===0||y===15)?0:seed(x+u*16,y+v*16)%3-1;
-      if(distance>5.4+edge)continue;
+      const radius=wide?Math.min(8.2,6.4+Math.min(x,y,15-x,15-y)):6.4;
+      if(distance>radius+edge)continue;
       ctx.drawImage(atlas,64+u*16+x,v*16+y,1,1,x,y,1,1);
-      if(distance>4.4+edge){
+      if(distance>radius-1+edge){
         ctx.fillStyle="rgba(54,55,38,.42)";ctx.fillRect(x,y,1,1);
       }
     }
   }
-  // Reuse the same curved shoreline in each orientation.
-  const corners=[[0,0],[15,0],[15,15],[0,15]];
   function river(p,ctx,mask,diagonals,u,v){
     material(ctx,0,1,u,v);
     for(let y=0;y<16;y++)for(let x=0;x<16;x++){
-      let distance=Math.min(mask&1?y:16,mask&2?15-x:16,mask&4?15-y:16,mask&8?x:16);
-      for(const [i,[cx,cy]] of corners.entries()){
-        const a=Math.abs(x-cx),b=Math.abs(y-cy);
-        if(a>=5||b>=5)continue;
-        const edges=(1<<i)|(1<<((i+3)%4));
-        if((mask&edges)===edges&&a<4&&b<4)distance=4-Math.hypot(4-a,4-b);
-        if(!(mask&edges)&&(diagonals&(1<<i)))distance=Math.min(distance,Math.hypot(a,b)+1);
-      }
+      const distance=edgeDistance(x,y,mask,diagonals);
       if(distance>=5)continue;
       const noise=seed(x+u*16,y+v*16)%3;
       if(distance<1+(noise===2?1:0)){
@@ -72,6 +95,29 @@ export function ferrymanTown(makeAsset,paint,atlas,architecture){
       }else if(distance<4+noise){
         p(x,y,1,1,noise===1?"#39637a":"#304d61");
       }
+    }
+  }
+  function forest(p,mask,diagonals,u,v){
+    const foliage=["#172a29","#20372f","#2c4938","#3d5a43","#52694c"];
+    const crowns=[];
+    // A 64px repeat makes adjoining tiles share the same crowns.
+    for(let j=v*2-1;j<=v*2+2;j++)for(let i=u*2-1;i<=u*2+2;i++){
+      const noise=seed((i+8)%8,(j+8)%8);
+      crowns.push([i*8+(noise%7)-3,j*8+((noise>>>5)%7)-3,4.7+(noise%6)*.62,(noise>>>4)%2]);
+    }
+    for(let y=0;y<16;y++)for(let x=0;x<16;x++){
+      const clearance=edgeDistance(x,y,mask,diagonals);
+      if(clearance<2+(seed(x,y)%3)*0.55)continue;
+      const wx=u*16+x,wy=v*16+y;
+      let depth=0;
+      for(const [cx,cy,radius,light] of crowns){
+        const dx=wx-cx,dy=wy-cy;
+        if(Math.hypot(dx,dy*1.16)>=radius)continue;
+        const glint=Math.hypot(dx+1.4,(dy+1.7)*1.35);
+        const tone=glint<radius*.43?3+light:glint<radius*.78?2:1;
+        depth=Math.max(depth,tone);
+      }
+      p(x,y,1,1,foliage[Math.max(0,depth-(seed(wx,wy)%5===0?1:0))]);
     }
   }
   function floor(p,ctx,rug,u,v){
@@ -135,10 +181,14 @@ export function ferrymanTown(makeAsset,paint,atlas,architecture){
   function roof(p,ctx,part,side,band){
     masonry(ctx,0,0,band,Number(part==="eave"));
     if(part==="ridge"){
-      beam(p,0,0,16,4);p(0,4,16,2,"#455273");p(0,4,16,1,"#95a3ad");
+      // The far slope is visually shorter and darker. The ridge catches light.
+      p(0,0,16,5,"rgba(13,18,32,.52)");
+      p(0,5,16,3,"#354562");p(0,5,16,1,"#a2adb4");p(0,7,16,1,"#141f34");
     }
     if(part==="eave"){
-      p(0,11,16,2,"#a0a0a1");beam(p,0,13,16,3);
+      p(0,11,16,1,"#78899d");p(0,12,16,1,"#222d40");
+      for(let x=1;x<16;x+=4)p(x,11,2,1,"#b6b5ae");
+      beam(p,0,13,16,3);
     }
     if(side!=="span"){
       const edge=side==="left"?0:13;
@@ -149,11 +199,7 @@ export function ferrymanTown(makeAsset,paint,atlas,architecture){
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){
     const u=x%4,v=y%4,variant=u+"-"+v;
     if(water(x,y)&&!bridge(x,y)){
-      const mask=dirs.reduce((bits,[dx,dy],i)=>bits|(!water(x+dx,y+dy)?1<<i:0),0);
-      const diagonals=dirs.reduce((bits,[dx,dy],i)=>{
-        const [ax,ay]=dirs[(i+3)%4];
-        return bits|(!water(x+dx+ax,y+dy+ay)?1<<i:0);
-      },0);
+      const [mask,diagonals]=neighbours(x,y,(a,b)=>!water(a,b));
       stamp("town-water-"+mask+"-"+diagonals+"-"+variant,"川・岸の接続",x,y,"ground","sl-paving",
         (p,ctx)=>river(p,ctx,mask,diagonals,u,v),true);
     }else if(house(x,y)){
@@ -162,9 +208,16 @@ export function ferrymanTown(makeAsset,paint,atlas,architecture){
         (p,ctx)=>floor(p,ctx,rug,u,v));
     }else{
       stamp("town-grass-"+variant,"渡し場の草地",x,y,"ground","sl-paving",(_,ctx)=>material(ctx,0,0,u,v),woods(x,y));
-      if(lane.has(key(x,y))&&!bridge(x,y)){
-        const mask=dirs.reduce((bits,[dx,dy],i)=>bits|((lane.has(key(x+dx,y+dy))||bridge(x+dx,y+dy))?1<<i:0),0);
-        stamp("town-road-"+mask+"-"+variant,"石畳・接続 "+mask,x,y,"ground","sl-rooms",(_,ctx)=>paving(ctx,mask,u,v));
+      if(woods(x,y)){
+        const [mask,diagonals]=neighbours(x,y,(a,b)=>!woods(a,b)||water(a,b));
+        stamp("town-wood-"+mask+"-"+diagonals+"-"+variant,"森・樹冠の接続",x,y,"object","sl-forest",
+          p=>forest(p,mask,diagonals,u,v));
+      }
+      if(paved(x,y)&&!bridge(x,y)){
+        const [mask]=neighbours(x,y,paved);
+        const wide=plaza(x,y);
+        stamp("town-road-"+mask+"-"+variant+"-"+Number(wide),"石畳・接続 "+mask,x,y,"ground","sl-paths",
+          (_,ctx)=>paving(ctx,mask,u,v,wide));
       }
     }
     if(!house(x,y))continue;

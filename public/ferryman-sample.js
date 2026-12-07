@@ -47,7 +47,7 @@ function painter(ctx) {
 const vegetation=[
   ["grove","夜の木立",48,46,[
     [3,6,0,1],[5,6,1,0],[12,4,0,0],[24,4,1,1],[26,8,0,0],
-    [2,11,1,1],[5,17,0,1],[9,17,1,0],[12,15,0,0],[24,16,1,0],[26,15,0,1],
+    [2,11,1,1],[2,16,0,1],[9,17,1,0],[12,15,0,0],[23,17,1,0],[27,17,0,1],
   ]],
   ["cherry","夜桜",44,42,[[11,6,0,0],[5,13,1,1]]],
   ["rocks","苔むした護岸",32,27,[
@@ -192,7 +192,7 @@ export async function ferrymanSample(project) {
   const [cover, shadow, pilgrim, keeper, windowArt, desk, bedHead, bedFoot, awning, pilotFace, keeperFace, landing, shrine, stoneBridge, guide, nagiFace, spiritFace, guardian, guardianFace, dawn, terrain, architecture, cabinetLeft, cabinetRight, linen, barrel, cushion] = await Promise.all([
     generatedAsset("ferry-cover","月灯りの渡し守・表紙","./sample-ferryman.webp",240,160,"一枚絵"),
     generatedAsset("ferry-shadow","水鏡の影","./sample-ferryman-river-spirit.png",64,64,"敵",true),
-    generatedAsset("ferry-pilot","ツキ・歩行","./sample-ferryman-pilot-walk-v2.png",96,128,"歩行",true),
+    generatedAsset("ferry-pilot","ツキ・歩行","./sample-ferryman-pilot-walk-v3.png",96,128,"歩行",true),
     generatedAsset("ferry-keeper","舟守・歩行","./sample-ferryman-keeper-walk-v2.png",96,128,"歩行",true),
     generatedAsset("ferry-window","灯る障子","./sample-ferryman-window.png",16,16,"家具",true),
     generatedAsset("ferry-writing-desk","舟守の文机","./sample-ferryman-writing-desk-grid.png",32,16,"家具",true),
