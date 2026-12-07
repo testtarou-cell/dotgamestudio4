@@ -139,7 +139,7 @@ def encode_adventure(project, asset_index, image_index, images, font_path):
             lines.append(current)
         if not lines:
             lines = [""]
-        pages = [lines[i:i + 3] for i in range(0, len(lines), 3)]
+        pages = [lines[i:i + 2] for i in range(0, len(lines), 2)]
         if len(panels) // 1920 + len(pages) > 96:
             raise ValueError("Native adventure supports up to 96 dialogue pages")
         enemy = event.get("enemy", -1)
@@ -151,12 +151,14 @@ def encode_adventure(project, asset_index, image_index, images, font_path):
                                   flags.get(event.get("requires"), 0), flags.get(event.get("flag"), 0),
                                   len(panels) // 1920, len(pages), portrait_ordinal,
                                   int(event.get("trigger") == "touch"), focus_x, focus_y))
-        for page in pages:
+        for page_index, page in enumerate(pages):
             box = Image.new("1", (240, 64))
             painter = ImageDraw.Draw(box)
             draw_label(painter, event.get("speaker", "")[:12], text_x, 1, font, 1)
             for row, line in enumerate(page):
                 draw_label(painter, line, text_x, 17 + row * 15, font, 1)
+            if page_index + 1 < len(pages):
+                painter.polygon(((222, 53), (230, 53), (226, 58)), fill=1)
             panels.extend(box.tobytes())
     actor = rpg["actors"][0]
     stats = [min(255, max(minimum, int(actor.get(key, default))))

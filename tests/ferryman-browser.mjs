@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 const {chromium}=await import(process.env.STUDIO4_PLAYWRIGHT || "playwright");
 const html=await readFile(new URL("../public/index.html",import.meta.url),"utf8");
-const hook=await readFile(new URL("./campaign-probe.js",import.meta.url),"utf8");
+const hook=(await readFile(new URL("./campaign-probe.js",import.meta.url),"utf8"))+"\nwindow.__ferryDialogue=()=>({dialog,dialogRest,portrait});";
 const root="http://127.0.0.1:8765/";
 const browser=await chromium.launch({headless:true,executablePath:process.env.STUDIO4_BROWSER});
 try {
@@ -53,7 +53,18 @@ try {
    continue;
   }
   if(state.phase==="dialog"||state.phase==="scene"||state.phase==="sequence"){
-   if(!dialogue){await shot("studio4-ferryman-dialogue");dialogue=true;}
+   if(!dialogue){
+    await shot("studio4-ferryman-dialogue");
+    const first=await page.evaluate(()=>window.__ferryDialogue());
+    assert.equal(first.dialog.split("\n").length,2);
+    assert.ok(first.dialogRest&&first.portrait);
+    await press("z");
+    const second=await page.evaluate(()=>window.__ferryDialogue());
+    assert.ok(second.dialog.startsWith("まず"));
+    assert.equal(second.dialog.split("\n").length,2);
+    await shot("studio4-ferryman-dialogue-page2");
+    dialogue=true;
+   }
    await press("z");continue;
   }
   if(state.phase==="battle"){

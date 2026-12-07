@@ -351,6 +351,7 @@ export async function ferrymanSample(project) {
   project.world={...project.world,
     maps:[{id:"main",name:"月影の渡し場",chapter:1,map,spriteWidth:16,spriteHeight:24,background:"",foreground:"",battle:"ferry-arena",portals:[],mobs:[],stamps:[...ground.map(piece=>piece.stamp),...landingLayout.map(([x,y,asset])=>({x,y,layer:"object",asset})),...bridgeParts.map(([name,,,x])=>({x,y:11,layer:"front",asset:"ferry-front-"+name}))]}],
     title:"ferry-cover", ending:"ferry-dawn-art", battle:"ferry-arena",
+    dialogueLines:2,
     titleSubtitle:"夜の川を渡る、小さな物語",
     endingCredits:[
       "翌朝、舟はまだ薄い霧のなかを戻った。",
