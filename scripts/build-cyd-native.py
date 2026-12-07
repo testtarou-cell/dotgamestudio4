@@ -10,6 +10,24 @@ WIDTH, HEIGHT, TILE = 480, 320, 16
 MASK_BYTES = (WIDTH // TILE) * (HEIGHT // TILE) * 32
 
 
+def encode_foreground(pixels):
+    if not any(pixels[2::3]):
+        return b""
+    offsets = []
+    runs = bytearray()
+    for y in range(HEIGHT):
+        offsets.append(len(runs))
+        for x in range(WIDTH):
+            i = (y * WIDTH + x) * 3
+            if pixels[i + 2]:
+                runs.extend(struct.pack("<H", x))
+                runs.extend(pixels[i:i + 3])
+    offsets.append(len(runs))
+    if len(runs) + 2 * (HEIGHT + 1) > 32768:
+        raise ValueError("CYD foreground exceeds the 32 KiB memory budget")
+    return struct.pack(f"<{HEIGHT + 1}H", *offsets) + runs
+
+
 def build(source):
     magic, total, count = struct.unpack_from("<4sII", source)
     if magic != b"R3P1" or total != len(source) or not 1 <= count <= 16:
@@ -30,8 +48,7 @@ def build(source):
     size = WIDTH * HEIGHT
     if len(layer) != 8 + size * 5 or struct.unpack_from("<II", layer) != (1, size * 5):
         raise ValueError("Native preview currently requires exactly one 480x320 map")
-    if any(layer[8 + size * 2 + 2::3]):
-        raise ValueError("Overhead layers are outside the first native preview")
+    foreground = encode_foreground(layer[8 + size * 2:])
     background = layer[8:8 + size * 2]
     maps = parts[b"MAPS"]
     if len(maps) != 8 + 604 + MASK_BYTES or struct.unpack_from("<II", maps) != (1, 604 + MASK_BYTES):
@@ -78,10 +95,10 @@ def build(source):
     if leader is None or len(blob) > 100000:
         raise ValueError("Missing protagonist or sprite memory budget exceeded")
 
-    payload = mask + b"".join(table) + blob + background
+    payload = mask + b"".join(table) + blob + foreground + background
     return HEADER.pack(b"S4N1", HEADER.size + len(payload), zlib.crc32(payload),
                        WIDTH, HEIGHT, sx*TILE+8, sy*TILE+14, actor_count, leader,
-                       0) + payload
+                       len(foreground)) + payload
 
 
 if __name__ == "__main__":
