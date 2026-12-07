@@ -88,6 +88,11 @@ const vegetation=[
     [16,5,1,0],[20,7,0,1],[13,12,0,0],[22,11,1,0],[16,14,0,1],
     [23,15,1,0],[17,17,0,0],[7,16,1,1],
   ]],
+  ["bells","岸辺の桔梗",28,22,[[9,9,0,0],[6,12,1,1],[20,6,1,0],[24,6,0,0],[24,10,1,0],[10,14,0,1]]],
+  ["pampas","月光のススキ",27,28,[[16,3,1,0],[19,5,0,1],[14,13,0,0],[23,12,1,0],[15,16,1,1],[23,17,0,0]]],
+  ["ledge","花の咲く護岸の段差",42,24,[[14,5,0,1],[20,4,1,1],[13,7,0,0],[20,12,1,0],[16,15,0,1]]],
+  ["lotus","水面の睡蓮",24,13,[[19,2,1,1],[18,7,0,0],[19,13,1,0],[19,16,0,1]]]
+
 ];
 const propId=(name,mirror,shade)=>`ferry-${name}-${mirror}${shade}`;
 const landingLayout=[
@@ -269,7 +274,7 @@ async function generatedAsset(id,name,file,w,h,category,indexed=false) {
 }
 
 export async function ferrymanSample(project) {
-  const [cover, shadow, pilgrim, keeper, cottage, pilotFace, keeperFace, landing, shrine, stoneBridge, forest, guide, nagiFace, spiritFace] = await Promise.all([
+  const [cover, shadow, pilgrim, keeper, cottage, pilotFace, keeperFace, landing, shrine, stoneBridge, forest, guide, nagiFace, spiritFace, dawn] = await Promise.all([
     generatedAsset("ferry-cover","月灯りの渡し守・表紙","./sample-ferryman.webp",240,160,"一枚絵"),
     generatedAsset("ferry-shadow","水鏡の影","./sample-ferryman-river-spirit.png",64,64,"敵",true),
     generatedAsset("ferry-pilot","ツキ・歩行","./sample-ferryman-walk.png",96,128,"歩行",true),
@@ -283,11 +288,12 @@ export async function ferrymanSample(project) {
     loadImage("./sample-ferryman-grove.png"),
     generatedAsset("ferry-guide","水先案内のナギ","./sample-ferryman-nagi.png",16,24,"人物",true),
     generatedAsset("ferry-nagi-face","ナギ・顔","./sample-ferryman-nagi-face.png",40,40,"顔",true),
-    generatedAsset("ferry-spirit-face","水鏡の影・顔","./sample-ferryman-spirit-face.png",40,40,"顔",true)
+    generatedAsset("ferry-spirit-face","水鏡の影・顔","./sample-ferryman-spirit-face.png",40,40,"顔",true),
+    generatedAsset("ferry-dawn-art","後日談・朝の渡し場","./sample-ferryman-dawn.webp",256,192,"一枚絵")
   ]);
   const ground=groundPieces(forest);
   const assets=[
-    cover, shadow, pilotFace, keeperFace, guide, nagiFace, spiritFace,
+    cover, shadow, pilotFace, keeperFace, guide, nagiFace, spiritFace, dawn,
     ...ground.map(piece=>piece.asset),
     cottage, shrine,
     ...[[0,"dock","桟橋"],[32,"boat","渡し舟"]].map(([left,id,name])=>
@@ -333,7 +339,7 @@ export async function ferrymanSample(project) {
     const x=i%W,y=i/W|0,k=cell(x,y);
     return k==="woods"||k==="water"||x>=8&&x<=11&&y>=6&&y<=8?2:1;
   });
-  for(const [name,,,,points] of vegetation)if(name!=="reeds")
+  for(const [name,,,,points] of vegetation)if(["grove","cherry","rocks"].includes(name))
     for(const [x,y] of points)tiles[y*W+x+1]=2;
   for (const [x,y] of [[12,8],[22,4],[23,4],[24,4],[22,5],[23,5],[24,5]])
     tiles[y*W+x]=2;
@@ -344,7 +350,17 @@ export async function ferrymanSample(project) {
   project.events=[];
   project.world={...project.world,
     maps:[{id:"main",name:"月影の渡し場",chapter:1,map,spriteWidth:16,spriteHeight:24,background:"",foreground:"",battle:"ferry-arena",portals:[],mobs:[],stamps:[...ground.map(piece=>piece.stamp),...landingLayout.map(([x,y,asset])=>({x,y,layer:"object",asset})),...bridgeParts.map(([name,,,x])=>({x,y:11,layer:"front",asset:"ferry-front-"+name}))]}],
-    title:"ferry-cover", ending:"ferry-cover", battle:"ferry-arena",
+    title:"ferry-cover", ending:"ferry-dawn-art", battle:"ferry-arena",
+    titleSubtitle:"夜の川を渡る、小さな物語",
+    endingCredits:[
+      "翌朝、舟はまだ薄い霧のなかを戻った。",
+      "ナギは、岸の灯を一つずつ消して回った。",
+      "最後に残した灯の下で、舟守は笑った。",
+      "月灯りの渡し守",
+      "登場人物　ツキ・ナギ・舟守",
+      "物語・マップ・素材　Studio 4 見本作品",
+      "遊んでくれて、ありがとうございました。"
+    ],
     start:{x:11,y:10}, showGrid:false,showCollision:false,showMarkers:true,
     facingInteraction:true,fadeMs:150,combatAnimMs:200,uiSkin:"royal"};
   project.rpg={...project.rpg,assets,
@@ -369,11 +385,19 @@ export async function ferrymanSample(project) {
       event(22,9,"水鏡の影","……帰る岸など、もうない。",{enemy:0,flag:"ferry_shadow",requires:"ferry_signal",asset:"ferry-shadow",portrait:"ferry-spirit-face",solid:true,displayWidth:32,displayHeight:48}),
       event(24,11,"水面の声","……見送ることを怖れていた。灯りを、社へ。",{requires:"ferry_shadow",dialogMode:"text"}),
       event(7,13,"古い供え石","すり減った文字が読める。『舟が帰るまで、火を絶やすな』",{dialogMode:"text"}),
+      event(23,10,"ナギの声","見て。社の灯が川に映ってる。もう帰る道は消えないよ。",{
+        trigger:"touch",requires:"ferry_shadow",flag:"ferry_bridge_scene",portrait:"ferry-nagi-face",
+        commandMode:"sequence",commands:[
+          {type:"camera",x:23,y:5,ms:500},
+          {type:"dialogue",speaker:"ナギの声",portrait:"ferry-nagi-face",text:"見て。社の灯が川に映ってる。もう帰る道は消えないよ。"},
+          {type:"cameraReset",ms:500}
+        ]
+      }),
       event(25,9,"対岸の札","段差の先に月の社。 灯を供えて渡し舟を迎えよ。",{dialogMode:"text"}),
       event(23,6,"月の社",`月の火が社に戻った。
 橋の下に波の音が帰ってくる。
 舟の鈴が一度鳴った。
-今夜も、帰る岸がある。`,{requires:"ferry_shadow",flag:"ferry_dawn",effect:"ending",dialogMode:"text"})
+今夜も、帰る岸がある。`,{requires:"ferry_bridge_scene",flag:"ferry_dawn",effect:"ending",dialogMode:"text"})
     ]};
   return project;
 }

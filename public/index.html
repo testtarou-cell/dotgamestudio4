@@ -286,7 +286,31 @@ function startOpening(){
  draw();requestAnimationFrame(frame);
 }
 function drawScene(scene=sceneOpen,automatic=false){g.fillStyle='#131d2f';g.fillRect(0,0,240,160);background(scene.asset);if(scene.caption){g.fillStyle='#172844dd';g.fillRect(3,115,234,42);g.strokeStyle='#e5c57b';g.strokeRect(3.5,115.5,233,41);g.font='10px sans-serif';g.fillStyle='#fff';g.textBaseline='top';let chars=Array.from(scene.caption);for(let i=0;i<3;i++)g.fillText(chars.slice(i*22,(i+1)*22).join(''),8,119+i*11)}g.fillStyle='#fff';if(automatic){g.font='8px sans-serif';g.textBaseline='top';g.fillText('A / B / START：スキップ',5,4)}else g.fillText('▼',226,146)}
-function drawEnding(){g.fillStyle='#131d2f';g.fillRect(0,0,240,160);background(p.world.ending);if(p.screens.ending.length)drawScreen('ending');else{g.fillStyle='#152036cc';g.fillRect(4,114,232,42);g.fillStyle='#fff';g.font='12px sans-serif';g.textBaseline='top';g.fillText('そして、新しい明日が始まった。',9,120);g.fillText('Fin  /  Aでタイトルへ',9,138)}}
+let endingRollStart=0, endingRollFrame=0;
+function drawEnding(){
+  g.fillStyle='#131d2f';g.fillRect(0,0,240,160);background(p.world.ending);
+  const credits=Array.isArray(p.world.endingCredits)?p.world.endingCredits:[];
+  if(!credits.length){if(p.screens.ending.length)drawScreen('ending');else{g.fillStyle='#152036cc';g.fillRect(4,114,232,42);g.fillStyle='#fff';g.font='12px sans-serif';g.textBaseline='top';g.fillText('そして、新しい明日が始まった。',9,120);g.fillText('Fin  /  Aでタイトルへ',9,138)}return;}
+  if(!endingRollStart)endingRollStart=performance.now();
+  const time=performance.now()-endingRollStart;
+  const bottom=146,last=credits.length*24;
+  const distance=Math.min(last+35,time/45);
+  g.fillStyle='#0c1726aa';g.fillRect(4,20,232,124);
+  g.save();g.beginPath();g.rect(4,20,232,124);g.clip();
+  g.textAlign='center';g.textBaseline='top';g.font='11px sans-serif';
+  for(const [i,line] of credits.entries()){
+    g.fillStyle=i===3?'#ffdf9f':'#fff4dc';
+    g.fillText(String(line),120,bottom+i*24-distance,224);
+  }
+  g.restore();
+  g.fillStyle='#fff1d6';g.font='10px sans-serif';g.fillText('Aでタイトルへ',155,147);
+  if(distance<last+35&&!endingRollFrame)endingRollFrame=requestAnimationFrame(()=>{
+    endingRollFrame=0;
+    if(playing&&endingOpen)drawEnding();
+    else endingRollStart=0;
+  });
+}
+
 function titleNodes(layout={}){let w=clamp(layout.w||112,76,224),x=clamp(layout.x??(240-w)/2,0,240-w),y=clamp(layout.y??101,0,108);return [{...node('panel',x,y,w,51),color:'#14213e',skin:'gold',opacity:94},...([['new','はじめから'],['load','つづきから'],['settings','せってい']].map(([action,label],i)=>({...node('button',x+4,y+3+i*15,w-8,15,label),action,size:10,skin:'',buttonFill:'#16233f',selectedFill:'#49678d',border:'#16233f',textAlign:'center'})))]}
 function upgradeTitleLayout(q){if(!q.screens?.title||!q.world?.titleMenu)return;if(!q.screens.title.some(n=>n.type==='button'&&['new','load'].includes(n.action)))q.screens.title.push(...titleNodes(q.world.titleMenu));delete q.world.titleMenu}
 function titleButtons(){return p.screens.title.filter(n=>n.type==='button'&&n.visible&&(['new','load','settings','close'].includes(n.action)||n.action.startsWith('goto:'))).sort((a,b)=>a.y-b.y||a.x-b.x)}
@@ -354,12 +378,16 @@ $('ferryman').onclick=async()=>{
   if(p!==before||playing)return;
   const issues=mapDiagnostics(demo.world.maps,demo.rpg.eventRules,demo.world.start);
   if(issues.length)throw Error(issues.slice(0,4).join(' / '));
-  demo.screens.title=[{...node('text',9,12,165,22,demo.name),size:17,color:'#ffe4a9'},...titleNodes({x:9,y:105,w:96})];
+  demo.screens.title=[
+   {...node('panel',15,7,210,45),color:'#0a1c31',skin:'gold',opacity:83},
+   {...node('text',20,10,200,24,demo.name),size:17,color:'#ffe4a9',textAlign:'center'},
+   {...node('text',20,34,200,14,demo.world.titleSubtitle),size:9,color:'#efc887',textAlign:'center'},
+   ...titleNodes({x:66,y:104,w:108})];
   demo.screens.menu=standardMenuNodes();
-  demo.screens.dialog=[{...node('panel',3,106,234,51),color:'#0c2339',border:'#d6ac68',skin:'gold'},
-   {...node('image',8,111,39,39),binding:'portrait'},
-   {...node('text',52,110,176,14,'{speaker}'),color:'#ffdb91',size:10},
-   {...node('text',52,125,176,29,'{dialog}'),color:'#f3efd6',size:10}];
+  demo.screens.dialog=[{...node('panel',3,4,234,66),color:'#0c2339',border:'#d6ac68',skin:'gold'},
+   {...node('image',8,9,39,39),binding:'portrait'},
+   {...node('text',52,8,176,14,'{speaker}'),color:'#ffdb91',size:10},
+   {...node('text',52,23,176,43,'{dialog}'),color:'#f3efd6',size:10}];
   demo.screens.ending=[{...node('panel',4,123,232,33),color:'#14243a',skin:'gold'},
    {...node('text',12,128,215,21,'次の灯りは、あなたの手に。'),color:'#ffe4a9',size:12}];
   captureRecovery('switch');checkpoint();p=demo;previewBattleMap='';playing=false;
@@ -807,7 +835,7 @@ function finishCombatAction(cmd){let before=run.battle,party=run.party.map(a=>a.
  }}draw()}
 function beginCombatAction(cmd){combatFeedback=null;let duration=clamp(p.world.combatAnimMs||0,0,800);if(!duration||(!['attack','magic'].includes(cmd)&&!cmd.startsWith('skill:'))){finishCombatAction(cmd);return}let state=run,project=p,battle=run.battle,living=run.party.filter(a=>a.hp>0);if(!living.length){finishCombatAction(cmd);return}let actor=RPG.currentActor(run),skill=cmd.startsWith('skill:')?p.rpg.skills[Number(cmd.split(':')[1])]:null;let a={state,start:performance.now(),duration,cmd:skill?.kind==='physical'?'attack':cmd.startsWith('skill:')?'magic':cmd,element:skill?.element||'none',healing:RPG.allySkill(skill),actor:run.party.indexOf(actor)};combatAnimation=a;function animate(now){if(combatAnimation!==a)return;if(!playing||p!==project||run!==state||run.battle!==battle){combatAnimation=null;return}if(now-a.start>=duration){combatAnimation=null;finishCombatAction(cmd);return}draw();requestAnimationFrame(animate)}requestAnimationFrame(animate)}
 function moveFree(d){let m=currentMap(),from=freePosition||cellAnchor(px,py),solid=(x,y)=>[...p.events,...p.rpg.eventRules].some(e=>(e.map||'main')===m.id&&e.solid&&e.trigger!=='touch'&&e.x===x&&e.y===y&&(!e.flag||!run.flags[e.flag]));let block=(x,y)=>solid(x,y)||mobs().some(a=>playerBlockedByNPC(a,x,y));let q=freeStep(m,from,d[0]*4,d[1]*4,block);if(!q.moved){debugRecord("通行失敗","自由移動 "+from.x+","+from.y+" → "+(from.x+d[0]*4)+","+(from.y+d[1]*4)+" / 地形・配置物・NPC");let a=mobs().find(a=>playerBlockedByNPC(a,px+d[0],py+d[1]));if(a&&!a.motion)yieldNPC(a);return}playerStep={x:px,y:py,freeFrom:from,entered:q.entered,oldFreeTrail:freeTrail,oldTrail:trail.map(a=>({...a})),start:performance.now(),duration:65};if(q.entered){trail.unshift({x:px,y:py,dir:direction});trail=trail.slice(0,4)}freeTrail=appendBreadcrumb(freeTrail,from,q,direction);freePosition={x:q.x,y:q.y};px=q.cell.x;py=q.cell.y;walk=(walk+1)%4;scheduleAnimation()}
-function act(k){if(!playing)return;if(customPageActive()){customPageAction(k);draw();return}if(saveResultOpen){if(k==='A'||k==='B'){saveResultOpen='';draw()}return}if(openingRun){if(['A','B','START'].includes(k))finishOpening();return}if(sceneOpen){if(k==='A'||k==='B'){sceneOpen=null;resumeSequence('scene');draw()}return}if(endingOpen){if(k==='A'||k==='B'){endingOpen=false;titleOpen=true;run=RPG.state(p.rpg);switchMap(p.world.maps[0].id,p.world.start?.x??15,p.world.start?.y??10);draw()}return}if(k==='A'||k==='B')tone(k==='A'?660:330);if(titleOpen){titleAction(k);draw();return}if(shopOpen){shopAction(k);if(!shopOpen)resumeSequence('shop');draw();return}if(run?.battle){if(combatAnimation)return;if(run.battle.skillMenu){let b=run.battle,menu=b.skillMenu,actor=RPG.currentActor(run),entries=RPG.learnedSkills(p.rpg,actor),e=entries[menu.index];if(menu.target!==undefined&&e){let targets=RPG.skillTargets(run,e.skill);if(k==='B')delete menu.target;else if(targets.length&&['UP','DOWN','LEFT','RIGHT'].includes(k))menu.target=(menu.target+targets.length+(['UP','LEFT'].includes(k)?-1:1))%targets.length;else if(k==='A'&&targets[menu.target]){let t=targets[menu.target];if(!RPG.allySkill(e.skill))b.target=t.i;delete b.skillMenu;beginCombatAction('skill:'+e.i+':'+t.i)}draw();return}if(k==='B'){delete b.skillMenu;draw();return}if(entries.length&&(k==='UP'||k==='DOWN'))menu.index=(menu.index+entries.length+(k==='UP'?-1:1))%entries.length;if(k==='A'&&e){if(actor.mp<e.skill.mp){run.log='MPが足りない';draw();return}let targets=RPG.skillTargets(run,e.skill);if(!targets.length){run.log='対象がいません';draw();return}if(RPG.skillScope(e.skill)==='single'){menu.target=Math.max(0,targets.findIndex(t=>t.i===(RPG.allySkill(e.skill)?run.party.indexOf(actor):b.target)))}else{delete b.skillMenu;beginCombatAction('skill:'+e.i)}}draw();return}if(p.world.battleCommandNavigation==='layout'){
+function act(k){if(!playing)return;if(customPageActive()){customPageAction(k);draw();return}if(saveResultOpen){if(k==='A'||k==='B'){saveResultOpen='';draw()}return}if(openingRun){if(['A','B','START'].includes(k))finishOpening();return}if(sceneOpen){if(k==='A'||k==='B'){sceneOpen=null;resumeSequence('scene');draw()}return}if(endingOpen){if(k==='A'||k==='B'){endingOpen=false;endingRollStart=0;titleOpen=true;run=RPG.state(p.rpg);switchMap(p.world.maps[0].id,p.world.start?.x??15,p.world.start?.y??10);draw()}return}if(k==='A'||k==='B')tone(k==='A'?660:330);if(titleOpen){titleAction(k);draw();return}if(shopOpen){shopAction(k);if(!shopOpen)resumeSequence('shop');draw();return}if(run?.battle){if(combatAnimation)return;if(run.battle.skillMenu){let b=run.battle,menu=b.skillMenu,actor=RPG.currentActor(run),entries=RPG.learnedSkills(p.rpg,actor),e=entries[menu.index];if(menu.target!==undefined&&e){let targets=RPG.skillTargets(run,e.skill);if(k==='B')delete menu.target;else if(targets.length&&['UP','DOWN','LEFT','RIGHT'].includes(k))menu.target=(menu.target+targets.length+(['UP','LEFT'].includes(k)?-1:1))%targets.length;else if(k==='A'&&targets[menu.target]){let t=targets[menu.target];if(!RPG.allySkill(e.skill))b.target=t.i;delete b.skillMenu;beginCombatAction('skill:'+e.i+':'+t.i)}draw();return}if(k==='B'){delete b.skillMenu;draw();return}if(entries.length&&(k==='UP'||k==='DOWN'))menu.index=(menu.index+entries.length+(k==='UP'?-1:1))%entries.length;if(k==='A'&&e){if(actor.mp<e.skill.mp){run.log='MPが足りない';draw();return}let targets=RPG.skillTargets(run,e.skill);if(!targets.length){run.log='対象がいません';draw();return}if(RPG.skillScope(e.skill)==='single'){menu.target=Math.max(0,targets.findIndex(t=>t.i===(RPG.allySkill(e.skill)?run.party.indexOf(actor):b.target)))}else{delete b.skillMenu;beginCombatAction('skill:'+e.i)}}draw();return}if(p.world.battleCommandNavigation==='layout'){
  let b=run.battle;
  if(b.attackTarget){
   if(k==='B'){b.target=b.attackTarget.previous;delete b.attackTarget}

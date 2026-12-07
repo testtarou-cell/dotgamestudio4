@@ -42,11 +42,16 @@ try {
  await shot("studio4-ferryman-title");
  await press("z");
  await shot("studio4-ferryman-field");
- const goals=["ferry_departed","ferry_signal","ferry_shadow","ferry_dawn"];
- let battle=false, dialogue=false, saved=false;
+ const goals=["ferry_departed","ferry_signal","ferry_shadow","ferry_bridge_scene","ferry_dawn"];
+ let battle=false, dialogue=false, saved=false, camera=false;
  for(let i=0;i<120;i++){
   const state=await read();
   if(state.phase==="ending")break;
+  if(state.phase==="sequence"&&state.waiting==="camera"){
+   camera=true;
+   await page.waitForFunction(()=>window.__campaignProbe().waiting!=="camera");
+   continue;
+  }
   if(state.phase==="dialog"||state.phase==="scene"||state.phase==="sequence"){
    if(!dialogue){await shot("studio4-ferryman-dialogue");dialogue=true;}
    await press("z");continue;
@@ -85,8 +90,12 @@ try {
  const end=await read();
  assert.equal(end.phase,"ending",JSON.stringify(end));
  assert.ok(goals.every(goal=>end.flags[goal]));
- assert.ok(battle&&dialogue&&saved);
+ assert.ok(battle&&dialogue&&saved&&camera);
  assert.deepEqual(errors,[]);
+ const firstRoll=await page.locator("#c").screenshot();
+ await page.waitForTimeout(1500);
+ const nextRoll=await page.locator("#c").screenshot();
+ assert.ok(!firstRoll.equals(nextRoll),"Ending credits must move");
  await shot("studio4-ferryman-ending");
  console.log("Ferryman: actual title, walking, dialogue, save/resume, battle and ending passed");
 }finally{await browser.close();}
