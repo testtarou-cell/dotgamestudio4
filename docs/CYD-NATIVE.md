@@ -10,10 +10,10 @@ Studio 4の編集とブラウザ試遊はそのまま使い、ESP32-2432S028Rに
 
    ```powershell
    py -m pip install Pillow
-   py scripts/build-cyd-native.py ferryman.dotgp FERRY16.CYD --adventure
+   py scripts/build-cyd-native.py ferryman.dotgp FERRY17.CYD --adventure
    ```
 
-4. FERRY16.CYD を、対応ランチャーが入った実機のSDの /cyd_snes に置く。起動時の「MOON FERRY CYD」が対象。「MOON FERRY STUDIO 4」は旧dotGPプレビュー。
+4. FERRY17.CYD を、対応ランチャーが入った実機のSDの /cyd_snes に置く。起動時の「MOON FERRY CYD」が対象。「MOON FERRY STUDIO 4」は旧dotGPプレビュー。
 
 `--adventure` は対応ランチャー向けのS4N6形式を出力する。日本語画像の生成にはWindowsのメイリオを使う。別環境では `--font` で日本語フォントを指定する。Studio 4の従来の単体dotGPプレビューに書き込む形式とは異なる。ランチャーを維持するため、既存のSNESゲームや保存データのファイルを置き換えない。
 
@@ -60,3 +60,5 @@ S4N1の書き出しは1マップ、動かない背景、初期人物と歩行、
 - 建築用の瓦・漆喰・羽目板・石積みも画像生成した素材から32×32に整え、ベースの16×16を棟・軒・端・梁・側壁の部品に仕上げる。戸棚は32×16を左右に分け、布棚・樽・座布団は1マスで配置する。
 
 - ツキと舟守は24×32の4方向・4コマ。ナギのマップ画像も24×32。頭18、胴7、足7を目安に描き、足元の座標は従来どおり16×16のマップ上で管理する。
+
+- 川岸と森の境界は、16×16の各マスを8×8の四隅に分け、上下左右と斜めの隣接地形から直線・内角・外角を選ぶ。玄関前は石畳の小広場とし、瓦屋根は奥面・棟・手前の斜面・軒の陰を描き分ける。
