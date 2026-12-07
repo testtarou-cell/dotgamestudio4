@@ -67,8 +67,9 @@ const vegetation=[
 const propId=(name,mirror,shade)=>`ferry-${name}-${mirror}${shade}`;
 const landingLayout=[
   [6,3,"ferry-window"],[9,3,"ferry-window"],
-  [5,5,"ferry-bedding",[4,14,16,12]],[9,5,"ferry-writing-desk",[2,6,19,11]],
-  [5,7,"ferry-dock-barrels",[2,4,14,10]],[3,11,"ferry-market-awning",[3,20,33,16]],
+  [5,4,"ferry-bed-head",[0,0,16,16]],[5,5,"ferry-bed-foot",[0,0,16,16]],
+  [9,5,"ferry-writing-desk",[6,5,20,11]],
+  [5,7,"ferry-dock-barrels",[2,4,14,10]],[3,11,"ferry-market-awning",[7,20,33,12]],
   [14,8,"ferry-dock"],[16,8,"ferry-boat"],
   [12,8,"ferry-cargo",[7,12,20,9]],[22,5,"ferry-shrine",[5,19,37,26]],
   [15,11,"ferry-bridge-west"],[18,11,"ferry-bridge-east"],
@@ -170,7 +171,7 @@ async function vegetationAssets(){
 
 function sceneLayer(id){
   if(/ferry-(?:cottage|shrine|bridge-)/.test(id))return "sl-buildings";
-  if(/ferry-(?:dock|boat|cargo|lamp|worn-stones|window|writing-desk|bedding|market-awning)/.test(id))return "sl-furnishings";
+  if(/ferry-(?:dock|boat|cargo|lamp|worn-stones|window|writing-desk|bed-head|bed-foot|market-awning)/.test(id))return "sl-furnishings";
   return "sl-riverside";
 }
 
@@ -187,15 +188,16 @@ async function generatedAsset(id,name,file,w,h,category,indexed=false) {
 }
 
 export async function ferrymanSample(project) {
-  const [cover, shadow, pilgrim, keeper, windowArt, desk, bedding, awning, pilotFace, keeperFace, landing, shrine, stoneBridge, guide, nagiFace, spiritFace, guardian, guardianFace, dawn] = await Promise.all([
+  const [cover, shadow, pilgrim, keeper, windowArt, desk, bedHead, bedFoot, awning, pilotFace, keeperFace, landing, shrine, stoneBridge, guide, nagiFace, spiritFace, guardian, guardianFace, dawn, terrain] = await Promise.all([
     generatedAsset("ferry-cover","月灯りの渡し守・表紙","./sample-ferryman.webp",240,160,"一枚絵"),
     generatedAsset("ferry-shadow","水鏡の影","./sample-ferryman-river-spirit.png",64,64,"敵",true),
     generatedAsset("ferry-pilot","ツキ・歩行","./sample-ferryman-walk.png",96,128,"歩行",true),
     generatedAsset("ferry-keeper","舟守・歩行","./sample-ferryman-keeper.png",96,128,"歩行",true),
     generatedAsset("ferry-window","灯る障子","./sample-ferryman-window.png",16,16,"家具",true),
-    generatedAsset("ferry-writing-desk","舟守の文机","./sample-ferryman-writing-desk.png",24,18,"家具",true),
-    generatedAsset("ferry-bedding","藍染めの寝台","./sample-ferryman-bedding.png",24,26,"家具",true),
-    generatedAsset("ferry-market-awning","藍染めの市の屋台","./sample-ferryman-market-awning.png",38,36,"家具",true),
+    generatedAsset("ferry-writing-desk","舟守の文机","./sample-ferryman-writing-desk-grid.png",32,16,"家具",true),
+    generatedAsset("ferry-bed-head","藍染めの寝台・枕元","./sample-ferryman-bed-head.png",16,16,"家具",true),
+    generatedAsset("ferry-bed-foot","藍染めの寝台・足元","./sample-ferryman-bed-foot.png",16,16,"家具",true),
+    generatedAsset("ferry-market-awning","藍染めの市の屋台","./sample-ferryman-market-awning-grid.png",48,32,"家具",true),
     generatedAsset("ferry-pilot-face","ツキ・顔","./sample-ferryman-pilot-face.png",40,40,"顔",true),
     generatedAsset("ferry-keeper-face","舟守・顔","./sample-ferryman-keeper-face.png",40,40,"顔",true),
     loadImage("./sample-ferryman-landing.png"),
@@ -206,14 +208,15 @@ export async function ferrymanSample(project) {
     generatedAsset("ferry-spirit-face","水鏡の影・顔","./sample-ferryman-spirit-face.png",40,40,"顔",true),
     generatedAsset("ferry-guardian","川守の大サンショウウオ","./sample-ferryman-guardian.png",44,52,"人物",true),
     generatedAsset("ferry-guardian-face","川守・顔","./sample-ferryman-guardian-face.png",40,40,"顔",true),
-    generatedAsset("ferry-dawn-art","後日談・朝の渡し場","./sample-ferryman-dawn.webp",256,192,"一枚絵")
+    generatedAsset("ferry-dawn-art","後日談・朝の渡し場","./sample-ferryman-dawn.webp",256,192,"一枚絵"),
+    loadImage("./sample-ferryman-terrain-atlas.png")
   ]);
-  const town=ferrymanTown(canvasAsset,painter);
+  const town=ferrymanTown(canvasAsset,painter,terrain);
   const spirit=clearFigure(shadow.id,shadow.name,shadow);
   const assets=[
     cover, spirit, spiritBattleArt(spirit), pilotFace, keeperFace, clearFigure(guide.id,guide.name,guide), nagiFace, spiritFace, guardian, guardianFace, dawn,
     ...town.assets,
-    windowArt, desk, bedding, awning, shrine,
+    windowArt, desk, bedHead, bedFoot, awning, shrine,
     ...[[0,"dock","桟橋"],[32,"boat","渡し舟"]].map(([left,id,name])=>
       canvasAsset("ferry-"+id,name,32,40,ctx=>ctx.drawImage(landing,left,0,32,40,0,0,32,40),
         {category:"配置物",indexed:true})),
