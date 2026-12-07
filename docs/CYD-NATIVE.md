@@ -8,14 +8,20 @@ Studio 4の編集とブラウザ試遊はそのまま使い、ESP32-2432S028Rに
 2. 「ESP32実機用出力」から ferryman.dotgp をダウンロードする。
 3. リポジトリのルートで次のコマンドを実行する。
 
-    py -m pip install Pillow
-    py scripts/build-cyd-native.py ferryman.dotgp FERRY6.CYD --adventure
+   ```powershell
+   py -m pip install Pillow
+   py scripts/build-cyd-native.py ferryman.dotgp FERRY6.CYD --adventure
+   ```
 
 4. FERRY6.CYD を、対応ランチャーが入った実機のSDの /cyd_snes に置く。起動時の「MOON FERRY CYD」が対象。「MOON FERRY STUDIO 4」は旧dotGPプレビュー。
 
 `--adventure` は対応ランチャー向けのS4N2形式を出力する。日本語画像の生成にはWindowsのメイリオを使う。別環境では `--font` で日本語フォントを指定する。Studio 4の従来の単体dotGPプレビューに書き込む形式とは異なる。ランチャーを維持するため、既存のSNESゲームや保存データのファイルを置き換えない。
 
 渡し場のマップは480×320、地形の1マスは16×16。マップの人物表示設定は16×24で、足元が地形のマスに合う。実機用の変換は設定された表示寸法を使い、1フレームをそのまま転送用データにする。
+
+## 別の作品を実機で試す
+
+見本をStudio 4で開き、ゲーム名・タイトル絵・マップ・イベントを編集して、本体に残す既存作品と異なる英数字名で `.CYD` を出力する。例えば `FOREST.CYD` をSDの `/cyd_snes` に置くと、ゲーム選択にファイル名で並ぶ。シナリオでは対象の座標、話者、本文、必要フラグ、取得フラグを指定する。人物の前に置く素材は前景レイヤーを使う。
 
 ## 地形、部品、前景
 
