@@ -266,7 +266,7 @@ export async function ferrymanSample(project) {
   project.map=map;
   project.events=[];
   project.world={...project.world,
-    maps:[{id:"main",name:"月影の渡し場",chapter:1,map,background:"ferry-field",foreground:"",battle:"ferry-cover",portals:[],mobs:[],stamps:landingLayout.map(([x,y,asset])=>({x,y,layer:"object",asset}))}],
+    maps:[{id:"main",name:"月影の渡し場",chapter:1,map,spriteWidth:16,spriteHeight:24,background:"ferry-field",foreground:"",battle:"ferry-cover",portals:[],mobs:[],stamps:landingLayout.map(([x,y,asset])=>({x,y,layer:"object",asset}))}],
     title:"ferry-cover", ending:"ferry-cover", battle:"ferry-cover",
     start:{x:11,y:10}, showGrid:false,showCollision:false,showMarkers:true,
     facingInteraction:true,fadeMs:150,combatAnimMs:200,uiSkin:"royal"};
