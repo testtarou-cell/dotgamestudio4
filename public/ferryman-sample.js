@@ -93,36 +93,67 @@ function shrine(p,x,y) {
   p(x+27,y+18,1,4,"#ce9a66");p(x+26,y+16,3,3,"#ffca73");
 }
 
+function groundColor(x,y) {
+  const n=hash(x,y), cellX=x>>4, cellY=y>>4;
+  const kind=cell(cellX,cellY);
+  const meadow=Math.sin(x*0.063+y*0.027)+Math.sin(y*0.11-x*0.019);
+  let color=palette.grass[meadow<-.9?0:meadow>.85?2:1];
+  if(n%59<3)color=palette.grass[3];
+
+  if(kind==="bridge"){
+    const joint=(x+(y>>3)*7)&15, stripe=y%16;
+    if(stripe===0||stripe===8||joint===0)return "#4b4a4b";
+    if(joint===1||stripe===1)return "#a8a092";
+    return n%29===0?"#65816a":"#827e74";
+  }
+
+  if(kind==="water"){
+    const u=x-((16+Math.floor((cellY-10)/4))*T);
+    const distance=Math.min(u,63-u);
+    const shore=2+((y>>1)%7<3?2:0);
+    if(distance<shore)return distance<shore-1?"#526254":"#6d8070";
+    color=palette.water[distance<9?2:distance<14?1:0];
+    const wave=(x+((y>>3)*19))%41;
+    if((y%9===0||y%9===1)&&wave<14)color=palette.water[wave<5?3:2];
+    return n%229===0?"#9abfa1":color;
+  }
+
+  if(kind==="path"){
+    const vertical=cellY<9||cellY>10;
+    const fromEdge=vertical?Math.min(x&15,15-(x&15)):Math.min(y-9*T,11*T-1-y);
+    const edge=1+((vertical?y:x)>>2)%4;
+    if(fromEdge>edge){
+      const pebble=(x+4*(y/5|0))%11;
+      color=palette.path[1];
+      if(n%25<4||pebble===1&&y%5===0)color=palette.path[n%2?0:2];
+    }else if(fromEdge===edge&&n%3===0)color="#59664e";
+  }
+  return color;
+}
+
+function grass(p,x,y,seed) {
+  const stem=seed&1?"#56856a":"#436f5c", tip=seed&1?"#89a578":"#6f986c";
+  p(x+2,y+4,8,2,"#1b3938");
+  p(x+1,y+1,1,3,stem);p(x+4,y,1,5,stem);p(x+8,y+1,1,3,stem);
+  p(x+2,y+3,2,1,stem);p(x+6,y+3,2,1,stem);
+  p(x+1,y+1,1,1,tip);p(x+4,y,1,1,tip);p(x+8,y+1,1,1,tip);
+}
+
+function bankStone(p,x,y) {
+  p(x,y+4,10,2,"#233d45");
+  p(x+1,y+2,8,3,"#506463");p(x+2,y+1,6,2,"#8c9481");
+  p(x+3,y+1,3,1,"#bac0a5");p(x+2,y+4,3,1,"#6f896b");
+}
+
 function mapPaint(ctx) {
   const p=painter(ctx);
-  for(let y=0;y<H*T;y++)for(let x=0;x<W*T;x++){
-    const kind=cell(x>>4,y>>4), n=hash(x,y);
-    const patch=hash(x>>3,y>>3)%7;
-    let color=palette.grass[patch<2?0:patch<5?1:2];
-    if(n%137<5)color=palette.grass[3];
-    if(kind==="path"){
-      color=palette.path[1];
-      if(n%25<4)color=palette.path[n%2?0:2];
-      if(y%16===0||y%16===15)color=palette.path[0];
-    }
-    if(kind==="water"){
-      const u=x-((16+Math.floor(((y>>4)-10)/4))*T);
-      const edge=u<4||u>=60;
-      color=edge?"#416067":palette.water[u<11||u>53?1:0];
-      const wave=(x+((y>>3)*19))%41;
-      if((y%9===0||y%9===1)&&wave<14)color=palette.water[wave<5?3:2];
-      if(n%229===0)color="#9abfa1";
-    }
-    if(kind==="bridge"){
-      const joint=(x+(y>>3)*7)&15, stripe=y%16;
-      color=(stripe===0||stripe===8||joint===0)?"#4b4a4b":joint===1||stripe===1?"#a8a092":"#827e74";
-      if(n%29===0)color="#65816a";
-    }
-    p(x,y,1,1,color);
-  }
+  for(let y=0;y<H*T;y++)for(let x=0;x<W*T;x++)p(x,y,1,1,groundColor(x,y));
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){
     let kind=cell(x,y), X=x*T,Y=y*T,n=hash(x,y);
     if(kind==="woods")tree(p,X,Y,n&1);
+    if(kind==="grass"&&n%3===0)grass(p,X+(n>>5)%5,Y+(((n>>10)%7)+5),n);
+    if(kind==="grass"&&river(x+1,y)&&n%3!==0)bankStone(p,X+7,Y+8);
+    if(kind==="grass"&&river(x-1,y)&&n%3!==0)bankStone(p,X,Y+3);
     if(kind==="grass"&&n%5===0){
       p(X+8,Y+7,1,5,"#6d9160");p(X+7,Y+6,3,2,["#d693a9","#a9c781","#e6be7d"][n%3]);
       p(X+11,Y+12,3,1,"#60a07c");p(X+2,Y+4,2,1,"#649271");
@@ -138,6 +169,12 @@ function mapPaint(ctx) {
   for(let x=14*T;x<23*T;x+=16){
     p(x,9*T-2,8,3,"#a7a398");p(x+1,9*T-3,6,2,"#c3b99f");
     p(x,11*T-2,8,3,"#66696c");p(x,11*T-3,8,1,"#a8a091");
+  }
+  const pierX=15*T-3,pierY=7*T+10;
+  p(pierX,pierY+5,29,4,"#20333f");p(pierX,pierY,27,6,"#947958");
+  for(let i=2;i<26;i+=4)p(pierX+i,pierY,1,5,"#5d5145");
+  for(let i of [1,20]){
+    p(pierX+i,pierY-2,3,8,"#705949");p(pierX+i,pierY-2,3,2,"#d7a774");
   }
   const boatX=16*T-9,boatY=7*T+5;
   p(boatX+3,boatY+9,31,4,"#16353f");p(boatX,boatY+6,37,3,"#4e3f42");
