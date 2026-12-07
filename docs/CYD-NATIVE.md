@@ -10,10 +10,10 @@ Studio 4の編集とブラウザ試遊はそのまま使い、ESP32-2432S028Rに
 
    ```powershell
    py -m pip install Pillow
-   py scripts/build-cyd-native.py ferryman.dotgp FERRY12.CYD --adventure
+   py scripts/build-cyd-native.py ferryman.dotgp FERRY13.CYD --adventure
    ```
 
-4. FERRY12.CYD を、対応ランチャーが入った実機のSDの /cyd_snes に置く。起動時の「MOON FERRY CYD」が対象。「MOON FERRY STUDIO 4」は旧dotGPプレビュー。
+4. FERRY13.CYD を、対応ランチャーが入った実機のSDの /cyd_snes に置く。起動時の「MOON FERRY CYD」が対象。「MOON FERRY STUDIO 4」は旧dotGPプレビュー。
 
 `--adventure` は対応ランチャー向けのS4N6形式を出力する。日本語画像の生成にはWindowsのメイリオを使う。別環境では `--font` で日本語フォントを指定する。Studio 4の従来の単体dotGPプレビューに書き込む形式とは異なる。ランチャーを維持するため、既存のSNESゲームや保存データのファイルを置き換えない。
 
@@ -25,7 +25,7 @@ Studio 4の編集とブラウザ試遊はそのまま使い、ESP32-2432S028Rに
 
 ## 地形、部品、前景
 
-- 渡し場では4×4マスの共通草地を繰り返し敷く。右端は2×4。川岸や道の曲がりは透明な接続部品で重ね、Studio 4の地面副レイヤーで個別に編集する。建物、船、木、花、岩はオブジェクトレイヤーに配置する。欄干は前景レイヤーに配置する。小屋の土台・荷物の接地面・幹や岩の根元の当たり判定は、配置物と同じ座標からピクセル単位で作る。草花と水草は地形の判定を変えない。
+- 渡し場は16×16の草地、川岸、接続する石畳、板張り床、柱、壁、敷居、屋根を繰り返し配置する。舟守の家は敷居から入って会話できる。地面、家具、植生、前景はStudio 4のレイヤーで編集する。大型人物は足元に判定を置き、橋の欄干はキャラクターの手前に描く。
 - 原画4枚を使い、座標、左右反転、陰色を数値で指定する。夜桜は目印として少数に絞り、木立と岩で陰色と反転を使い分ける。
 - スーパーファミコンのタイル番号・パレット・反転指定を参考にした。Studio 4では素材準備時に差分を作り、実機では合成済みの背景を再利用する。[SNESdevのタイルマップ資料](https://snes.nesdev.org/wiki/Tilemaps)
 - キャラを背景に置いて縮尺と見え方を調整する手順は、背景担当者の証言を参考にした。[『クロノ・トリガー』開発インタビュー](https://shmuplations.com/chronotrigger2/)
