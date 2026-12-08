@@ -47,12 +47,12 @@ function painter(ctx) {
 const vegetation=[
   ["grove","夜の木立",48,46,[
     [3,6,0,1],[5,6,1,0],[12,4,0,0],[24,4,1,1],[26,8,0,0],
-    [2,11,1,1],[2,16,0,1],[9,17,1,0],[12,15,0,0],[23,17,1,0],[27,17,0,1],
+    [2,11,1,1],[2,16,0,1],[9,17,1,0],[12,15,0,0],[23,17,1,0],[27,19,0,1],
   ]],
   ["cherry","夜桜",44,42,[[11,6,0,0],[5,13,1,1]]],
   ["rocks","苔むした護岸",32,27,[
     [17,4,0,1],[21,5,1,0],[14,7,0,0],[20,8,1,1],
-    [15,12,1,0],[22,13,0,0],[17,16,0,1],[22,17,1,1],
+    [15,12,1,0],[21,13,0,0],[17,16,0,1],[22,17,1,1],
   ]],
   ["reeds","水辺のススキと花",28,24,[
     [16,5,1,0],[20,7,0,1],[13,12,0,0],[22,11,1,0],[16,14,0,1],
@@ -66,7 +66,8 @@ const vegetation=[
 ];
 const propId=(name,mirror,shade)=>`ferry-${name}-${mirror}${shade}`;
 const landingLayout=[
-  [6,3,"ferry-window"],[9,3,"ferry-window"],
+  [6,3,"ferry-window"],[9,3,"ferry-window"],[26,12,"ferry-window"],
+  [27,13,"ferry-barrel",[2,3,12,13]],[25,13,"ferry-linen-shelf",[0,0,16,16]],
   [5,4,"ferry-bed-head",[0,0,16,16]],[5,5,"ferry-bed-foot",[0,0,16,16]],
   [9,5,"ferry-writing-desk",[6,5,20,11]],
   [5,7,"ferry-cabinet-left",[0,0,16,16]],[6,7,"ferry-cabinet-right",[0,0,16,16]],
@@ -317,6 +318,7 @@ export async function ferrymanSample(project) {
         ]
       }),
       event(26,7,"川守","昔は川が増水するたび、舟を背に乗せて岸へ運んだ。今夜はおまえの灯が頼りだ。",{asset:"ferry-guardian",portrait:"ferry-guardian-face",solid:true,displayWidth:44,displayHeight:52}),
+      event(26,14,"川向こうの工房","棚に古い舟の図面がある。舟底の丸みは、流れをやり過ごすための工夫らしい。",{dialogMode:"text",flag:"ferry_workshop_seen"}),
       event(25,9,"対岸の札","段差の先に月の社。 灯を供えて渡し舟を迎えよ。",{dialogMode:"text"}),
       event(23,6,"月の社",`月の火が社に戻った。
 橋の下に波の音が帰ってくる。

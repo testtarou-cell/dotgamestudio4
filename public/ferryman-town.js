@@ -4,14 +4,36 @@ const banks=[19,19,18,18,18,18,17,17,17,18,18,19,19,20,20,20,19,19,18,18];
 const dirs=[[0,-1],[1,0],[0,1],[-1,0]];
 const key=(x,y)=>y*W+x;
 const inMap=(x,y)=>x>=0&&x<W&&y>=0&&y<H;
-const frontDoor=[9,8];
-const house=(x,y)=>x>=4&&x<=11&&y>=3&&y<=8;
+// Plans use . for boards, m for a mat, spaces for outdoor cells, and roomParts for structure.
+const roomPlans=[
+  {x:4,y:3,rows:[
+    "L==+===R",
+    "[mm|...]",
+    "[mm!...]",
+    "[mm....]",
+    "[......]",
+    "l____d_r",
+  ]},
+  {x:24,y:12,rows:[
+    "L===R",
+    "[...]",
+    "amm.]",
+    "l__.]",
+    "  [.]",
+    "  l_r",
+  ]},
+];
+const roomParts={
+  L:"back-west","=":"panel","+":"column",R:"back-east",
+  "[":"west","]":"east","|":"screen","!":"screen-foot",
+  l:"front-west","_":"front",d:"sill",a:"side-sill",r:"front-east",
+};
 const lane=new Set();
 for(let x=3;x<=25;x++)lane.add(key(x,10));
 for(let y=8;y<=10;y++)lane.add(key(9,y));
 for(let y=6;y<=11;y++)lane.add(key(23,y));
 for(let y=10;y<=15;y++)lane.add(key(8,y));
-for(const [x,y] of [[7,14],[7,15],[13,11],[24,9],[25,9],[24,10],[24,11]])lane.add(key(x,y));
+for(const [x,y] of [[7,14],[7,15],[13,11],[24,9],[25,9],[24,10],[24,11],[23,12],[23,13],[23,14]])lane.add(key(x,y));
 const plaza=(x,y)=>y===9&&x>=9&&x<=11||y===10&&x>=8&&x<=12;
 const paved=(x,y)=>inMap(x,y)&&(lane.has(key(x,y))||plaza(x,y)||bridge(x,y));
 const water=(x,y)=>Math.abs(x-banks[Math.max(0,Math.min(H-1,y))])<=2;
@@ -61,7 +83,9 @@ export function ferrymanTown(makeAsset,paint,atlas,architecture){
     stamps.push({x,y,asset:id,layer,subLayer});
     if(solid)tiles[key(x,y)]=2;
   }
-  const mat=(x,y)=>x>=5&&x<=6&&y>=4&&y<=6;
+  const roomCells=new Map();
+  for(const {x,y,rows} of roomPlans)for(const [dy,row] of rows.entries())
+    for(const [dx,part] of [...row].entries())if(part!==" ")roomCells.set(key(x+dx,y+dy),part);
   // Four opaque 64x64 materials, sampled on the same 16px world grid.
   const material=(ctx,col,row,u,v)=>ctx.drawImage(atlas,col*64+u*16,row*64+v*16,16,16,0,0,16,16);
   function paving(ctx,mask,u,v,wide){
@@ -140,6 +164,10 @@ export function ferrymanTown(makeAsset,paint,atlas,architecture){
     p(x,y+h-3,4,3,"#584649");p(x+1,y+h-3,2,1,"#a09383");
   }
   function wall(p,ctx,kind,band){
+    if(kind==="side-sill"){
+      post(p,0,0,5);post(p,0,11,5);p(0,5,3,6,"#ad7f57");
+      return;
+    }
     if(kind==="west"||kind==="east"){
       masonry(ctx,0,1,Number(kind==="east"),band);
       p(0,0,16,16,"rgba(24,22,26,.32)");
@@ -198,12 +226,13 @@ export function ferrymanTown(makeAsset,paint,atlas,architecture){
   }
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){
     const u=x%4,v=y%4,variant=u+"-"+v;
+    const part=roomCells.get(key(x,y));
     if(water(x,y)&&!bridge(x,y)){
       const [mask,diagonals]=neighbours(x,y,(a,b)=>!water(a,b));
       stamp("town-water-"+mask+"-"+diagonals+"-"+variant,"川・岸の接続",x,y,"ground","sl-paving",
         (p,ctx)=>river(p,ctx,mask,diagonals,u,v),true);
-    }else if(house(x,y)){
-      const rug=mat(x,y);
+    }else if(part){
+      const rug=part==="m";
       stamp("town-floor-"+Number(rug)+"-"+variant,rug?"作業場の織物":"板張り床",x,y,"ground","sl-rooms",
         (p,ctx)=>floor(p,ctx,rug,u,v));
     }else{
@@ -214,27 +243,20 @@ export function ferrymanTown(makeAsset,paint,atlas,architecture){
           p=>forest(p,mask,diagonals,u,v));
       }
       if(paved(x,y)&&!bridge(x,y)){
-        const [mask]=neighbours(x,y,paved);
+        const [mask]=neighbours(x,y,(a,b)=>paved(a,b)||roomCells.get(key(a,b))==="side-sill"||roomCells.get(key(a,b))==="sill");
         const wide=plaza(x,y);
         stamp("town-road-"+mask+"-"+variant+"-"+Number(wide),"石畳・接続 "+mask,x,y,"ground","sl-paths",
           (_,ctx)=>paving(ctx,mask,u,v,wide));
       }
     }
-    if(!house(x,y))continue;
-    const door=x===frontDoor[0]&&y===frontDoor[1];
-    let kind;
-    if(door)kind="sill";
-    else if(y===3)kind=x===4?"back-west":x===11?"back-east":x===7?"column":"panel";
-    else if(y===8)kind=x===4?"front-west":x===11?"front-east":"front";
-    else if(x===4||x===11)kind=x===4?"west":"east";
-    else if(x===7&&y<=5)kind=y===5?"screen-foot":"screen";
+    const kind=roomParts[part];
     if(kind){
       const band=(x+y)%2;
-      stamp("town-wall-"+kind+"-"+band,"舟守の家・"+kind,x,y,"object","sl-buildings",
-        (p,ctx)=>wall(p,ctx,kind,band),!door);
+      stamp("town-wall-"+kind+"-"+band,"室内の共通部品・"+kind,x,y,"object","sl-buildings",
+        (p,ctx)=>wall(p,ctx,kind,band),kind!=="sill"&&kind!=="side-sill");
     }
   }
-  for(const [left,top] of [[24,12],[3,15]])for(let j=0;j<3;j++)for(let i=0;i<4;i++){
+  for(const [left,top] of [[3,15]])for(let j=0;j<3;j++)for(let i=0;i<4;i++){
     const x=left+i,y=top+j;
     const side=i===0?"left":i===3?"right":"span";
     if(j<2){
