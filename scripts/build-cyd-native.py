@@ -30,7 +30,7 @@ def encode_foreground(pixels):
     return struct.pack(f"<{HEIGHT + 1}H", *offsets) + runs
 
 
-def encode_adventure(project, asset_index, image_index, images, font_path):
+def encode_adventure(project, asset_index, image_index, images, font_path, browser_ui=False):
     from PIL import Image, ImageDraw, ImageFont
 
     width, height = 256, 192
@@ -43,17 +43,23 @@ def encode_adventure(project, asset_index, image_index, images, font_path):
     def draw_label(draw, text, x, y, face, color):
         draw.text((x, y), text, font=face, fill=color, stroke_width=0)
 
-    def artwork(name, size):
+    def artwork(name, size, frame=None, transparent=False):
         offset_index = asset_index.get(name)
-        canvas = Image.new("RGB", size, "#111c2b")
+        canvas = Image.new("RGBA" if transparent else "RGB", size, (0, 0, 0, 0) if transparent else "#111c2b")
         if offset_index is None:
             return canvas
-        w, h, _, _, offset, length = struct.unpack_from("<HHHHII", image_index, 4 + offset_index * 16)
+        w, h, cols, rows, offset, length = struct.unpack_from("<HHHHII", image_index, 4 + offset_index * 16)
         colors = [(c >> 11 << 3, (c >> 5 & 63) << 2, (c & 31) << 3, a)
                   for c, a in struct.iter_unpack("<HB", images[offset:offset + length])]
         art = Image.new("RGBA", (w, h))
         art.putdata(colors)
+        if frame is not None:
+            fw, fh = w // cols, h // rows
+            x, y = frame % cols * fw, frame // cols * fh
+            art = art.crop((x, y, x + fw, y + fh))
         art = art.resize(size, Image.Resampling.NEAREST)
+        if transparent:
+            return art
         canvas.paste(art, mask=art.getchannel("A"))
         return canvas
 
@@ -61,35 +67,92 @@ def encode_adventure(project, asset_index, image_index, images, font_path):
         return b"".join(struct.pack("<H", (r >> 3) << 11 | (g >> 2) << 5 | (b >> 3))
                         for r, g, b in image.getdata())
 
-    cover = artwork(world.get("title"), (width, height))
-    shaded = Image.new("RGBA", cover.size)
-    shade = ImageDraw.Draw(shaded)
-    for y in range(height):
-        opacity = max(0, 160 - y * 4, 155 - (height - y) * 6)
-        shade.line((0, y, width, y), fill=(9, 16, 30, opacity))
-    cover.paste(shaded, mask=shaded.getchannel("A"))
-    draw = ImageDraw.Draw(cover)
-    title_text = project["name"] or "RPG"
-    fitted = large
-    for size in range(21, 11, -1):
-        fitted = ImageFont.truetype(str(font_path), size)
-        if draw.textlength(title_text, font=fitted) <= 238:
-            break
-    while draw.textlength(title_text, font=fitted) > 238:
-        title_text = title_text[:-1]
-    left = round((width - draw.textlength(title_text, font=fitted)) / 2)
-    draw.text((left, 19), title_text, font=fitted, fill="#fff2d0",
-              stroke_width=1, stroke_fill="#14202b")
-    draw.line((44, 49, 211, 49), fill="#bca777")
-    for x in (39, 216):
-        draw.polygon(((x, 46), (x + 3, 49), (x, 52), (x - 3, 49)), fill="#ebc989")
-    subtitle = world.get("titleSubtitle", "")
-    if subtitle and font.getlength(subtitle) < 220:
-        draw.text((128, 55), subtitle, font=font, fill="#f2d69b", anchor="mt",
-                  stroke_width=1, stroke_fill="#122038")
-    draw.rounded_rectangle((51, 151, 205, 179), radius=7, fill="#142133", outline="#c6a978")
-    draw_label(draw, "A / START  はじめる", 59, 154, font, "#fff2b8")
-    title = rgb565(cover)
+    def window(draw, box):
+        draw.rectangle(box, fill="#14213f", outline="#e7bf78", width=2)
+        x0, y0, x1, y1 = box
+        draw.rectangle((x0+2,y0+2,x1-2,y1-2), outline="#846644")
+        for x in (x0+1,x1-1):
+            for y in (y0+1,y1-1):
+                draw.rectangle((x-1,y-1,x+1,y+1),fill="#ffe5a7")
+
+    presentation = b""
+    if browser_ui:
+        cover = artwork(world.get("title"), (width, height))
+        draw = ImageDraw.Draw(cover)
+        window(draw, (16, 9, 239, 61))
+        title_text = project["name"] or "RPG"
+        fitted = next((f for n in range(25,11,-1)
+                       if (f := ImageFont.truetype(str(font_path), n)).getlength(title_text) <= 214), body)
+        draw.text((128, 27), title_text, font=fitted, fill="#ffe4a2", anchor="mm")
+        draw.text((128, 48), world.get("titleSubtitle", ""), font=body, fill="#e8c98d", anchor="mm")
+        window(draw, (71, 125, 184, 184))
+        for i, label in enumerate(("はじめから","つづきから","せってい")):
+            draw.text((128, 135+i*18), label, font=font, fill="#f4ecd4", anchor="mm")
+        title = rgb565(cover)
+
+        enemies = rpg.get("enemies", [])
+        if len(enemies) != 1:
+            raise ValueError("Browser-style CYD battle requires exactly one enemy in the database")
+        enemy = enemies[0]
+        enemy_asset = enemy.get("asset")
+        if enemy_asset not in asset_index:
+            raise ValueError("Browser-style CYD battle requires enemy artwork")
+        entry = asset_index[enemy_asset]
+        _, _, cols, rows, _, _ = struct.unpack_from("<HHHHII", image_index, 4 + entry * 16)
+        battle = artwork(world["maps"][0].get("battle") or world.get("battle"), (width, height))
+        draw = ImageDraw.Draw(battle)
+        window(draw, (3,4,252,28))
+        window(draw, (3,125,79,188))
+        window(draw, (82,125,252,188))
+        draw_label(draw, enemy["name"] + " が現れた！", 10, 6, body, "#fdf0cf")
+        command_font = ImageFont.truetype(str(font_path), 11)
+        for i, label in enumerate(("たたかう","まほう","どうぐ","ぼうぎょ","にげる")):
+            draw.text((16,134+i*11), label, font=command_font, fill="#f4ecd4", anchor="lm")
+        actor = rpg["actors"][0]
+        draw_label(draw, actor["name"], 89, 129, body, "#f4ecd4")
+        draw_label(draw, "HP", 126, 129, body, "#f4ecd4")
+        draw_label(draw, "MP", 192, 129, body, "#f4ecd4")
+        hero = artwork(actor.get("asset"), (24,32), frame=4, transparent=True)
+        battle.paste(hero, (12,82), hero)
+        frames = []
+        for i in range(3):
+            patch = battle.crop((143,45,203,112))
+            border = ImageDraw.Draw(patch)
+            border.rectangle((0,0,59,66), outline="#b5aa83", width=1)
+            art = artwork(enemy_asset, (56,63), frame=i%(cols*rows), transparent=True)
+            patch.paste(art, (2,2), art)
+            frames.append(rgb565(patch))
+        presentation = rgb565(battle) + b"".join(frames)
+    else:
+        cover = artwork(world.get("title"), (width, height))
+        shaded = Image.new("RGBA", cover.size)
+        shade = ImageDraw.Draw(shaded)
+        for y in range(height):
+            opacity = max(0, 160 - y * 4, 155 - (height - y) * 6)
+            shade.line((0, y, width, y), fill=(9, 16, 30, opacity))
+        cover.paste(shaded, mask=shaded.getchannel("A"))
+        draw = ImageDraw.Draw(cover)
+        title_text = project["name"] or "RPG"
+        fitted = large
+        for size in range(21, 11, -1):
+            fitted = ImageFont.truetype(str(font_path), size)
+            if draw.textlength(title_text, font=fitted) <= 238:
+                break
+        while draw.textlength(title_text, font=fitted) > 238:
+            title_text = title_text[:-1]
+        left = round((width - draw.textlength(title_text, font=fitted)) / 2)
+        draw.text((left, 19), title_text, font=fitted, fill="#fff2d0",
+                  stroke_width=1, stroke_fill="#14202b")
+        draw.line((44, 49, 211, 49), fill="#bca777")
+        for x in (39, 216):
+            draw.polygon(((x, 46), (x + 3, 49), (x, 52), (x - 3, 49)), fill="#ebc989")
+        subtitle = world.get("titleSubtitle", "")
+        if subtitle and font.getlength(subtitle) < 220:
+            draw.text((128, 55), subtitle, font=font, fill="#f2d69b", anchor="mt",
+                      stroke_width=1, stroke_fill="#122038")
+        draw.rounded_rectangle((51, 151, 205, 179), radius=7, fill="#142133", outline="#c6a978")
+        draw_label(draw, "A / START  はじめる", 59, 154, font, "#fff2b8")
+        title = rgb565(cover)
     ending = rgb565(artwork(world.get("ending"), (width, height)))
     credit_lines = world.get("endingCredits") or [project["name"], "ご視聴ありがとうございました。"]
     if len(credit_lines) > 12:
@@ -174,10 +237,10 @@ def encode_adventure(project, asset_index, image_index, images, font_path):
     battle = (actor.get("mp", 0), skill.get("mp", 3), skill.get("power", 12),
               item.get("heal", 0))
     header += bytes(min(255, max(0, int(value))) for value in battle)
-    return header + title + ending + events + panels + portraits + roll.tobytes()
+    return header + title + ending + events + panels + portraits + roll.tobytes() + presentation
 
 
-def build(source, font_path=None):
+def build(source, font_path=None, browser_ui=False):
     magic, total, count = struct.unpack_from("<4sII", source)
     if magic != b"R3P1" or total != len(source) or not 1 <= count <= 16:
         raise ValueError("Invalid dotGP header")
@@ -248,10 +311,10 @@ def build(source, font_path=None):
     if font_path is not None:
         project = json.loads(parts[b"PROJ"])
         asset_index = {a["id"]: i for i, a in enumerate(project["rpg"]["assets"])}
-        adventure = encode_adventure(project, asset_index, aidx, imag, font_path)
+        adventure = encode_adventure(project, asset_index, aidx, imag, font_path, browser_ui)
         adventure += struct.pack("<I", len(adventure))
     payload = mask + b"".join(table) + blob + adventure + foreground + background
-    return HEADER.pack(b"S4N6" if adventure else b"S4N1", HEADER.size + len(payload), zlib.crc32(payload),
+    return HEADER.pack(b"S4N7" if browser_ui else b"S4N6" if adventure else b"S4N1", HEADER.size + len(payload), zlib.crc32(payload),
                        WIDTH, HEIGHT, sx*TILE+8, sy*TILE+14, actor_count, leader,
                        len(foreground)) + payload
 
@@ -261,9 +324,12 @@ if __name__ == "__main__":
     parser.add_argument("source", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--adventure", action="store_true", help="Include title and RPG events")
+    parser.add_argument("--browser-ui", action="store_true", help="Include CYD browser-style title and battle screens")
     parser.add_argument("--font", type=Path,
                         default=Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts/meiryo.ttc")
     args = parser.parse_args()
-    result = build(args.source.read_bytes(), args.font if args.adventure else None)
+    if args.browser_ui and not args.adventure:
+        parser.error("--browser-ui requires --adventure")
+    result = build(args.source.read_bytes(), args.font if args.adventure else None, args.browser_ui)
     args.output.write_bytes(result)
     print(f"{args.output}: {len(result):,} bytes")
